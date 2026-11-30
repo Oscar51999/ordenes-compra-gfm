@@ -47,6 +47,13 @@
   .tab { font: inherit; font-weight: 700; font-size: 14px; background: none; border: none; border-bottom: 3px solid transparent; padding: 10px 14px; cursor: pointer; color: var(--ink-soft); margin-bottom: -1px; white-space: nowrap; }
   .tab:hover { color: var(--ink); }
   .tab.on { color: var(--ink); border-bottom-color: var(--accent); }
+  .ccb { border: 1px dashed var(--border); border-radius: 10px; padding: 14px; margin-bottom: 18px; background: var(--paper); }
+  .ccb-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .ccb-head > div:first-child { flex: 1 1 320px; }
+  .ccb-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ccb-btns label.btn { cursor: pointer; margin: 0; }
+  .ccb .ok-t { color: #15803D; font-weight: 600; }
+  .ccb .bad-t { color: #B91C1C; font-weight: 600; }
   .list td.com { min-width: 110px; max-width: 220px; white-space: normal; font-size: 12px; line-height: 1.35; }
   .list .c { text-align: center; white-space: nowrap; }
   .list tr.row:hover td { background: color-mix(in srgb, var(--c1) 7%, var(--surface)); }
@@ -161,6 +168,21 @@
     </div>
     <p class="error-msg" id="cc-err"></p>
     <div class="acts" style="margin-bottom:16px"><button class="btn" id="cc-save" type="button">Guardar CC</button></div>
+    <div class="ccb">
+      <div class="ccb-head">
+        <div><strong>Carga masiva con Excel</strong><p class="hint" style="margin:2px 0 0">Descarga el layout, llena una fila por centro de costos (empresa, clave y nombre) y súbelo. Antes de guardar te muestro qué filas están bien y cuáles tienen error.</p></div>
+        <div class="ccb-btns">
+          <button class="btn ghost sm" id="ccb-layout" type="button">⬇ Descargar layout</button>
+          <label class="btn sm" id="ccb-up-lbl" for="ccb-file">⬆ Subir Excel</label>
+          <input type="file" id="ccb-file" accept=".xlsx,.xls,.csv" hidden>
+        </div>
+      </div>
+      <div id="ccb-prev" hidden>
+        <p class="hint" id="ccb-sum" style="margin:10px 0 6px"></p>
+        <div class="tbl" style="max-height:300px;overflow-y:auto"><table><thead><tr><th>Fila</th><th>Empresa</th><th>Centro de costos</th><th>Estado</th></tr></thead><tbody id="ccb-list"></tbody></table></div>
+        <div class="acts" style="margin-top:10px"><button class="btn" id="ccb-go" type="button">Cargar CC</button><button class="btn ghost sm" id="ccb-cancel" type="button">Cancelar</button></div>
+      </div>
+    </div>
     <div class="field" style="margin-bottom:8px"><label for="cc-q">Centros de costo de la empresa</label><input type="search" id="cc-q" placeholder="Buscar por clave o nombre"></div>
     <p class="hint" id="cc-count" style="margin:0 0 6px"></p>
     <div class="tbl" style="max-height:340px;overflow-y:auto"><table><thead><tr><th>Centro de costos</th><th></th></tr></thead><tbody id="cc-list"></tbody></table></div>
@@ -636,6 +658,101 @@
       if (!d || !d.ok) return ccErr((d && d.error) || 'No se pudo guardar.');
       $('cc-f-clave').value = ''; $('cc-f-nom').value = ''; toast('CC agregado: ' + d.cc + '. Ya aparece en el formulario.'); return ccLoad();
     }).catch(function () { ccErr('No se pudo conectar con el servidor.'); }).then(function () { $('cc-save').disabled = false; });
+  };
+  // ---------- carga masiva de CC con Excel ----------
+  function cargarXLSX() {
+    return window.XLSX ? Promise.resolve() : new Promise(function (res, rej) { var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  }
+  var ccbFilas = [];
+  function normE(t) { return String(t == null ? '' : t).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
+  $('ccb-layout').onclick = function () {
+    cargarXLSX().then(function () {
+      var wb = XLSX.utils.book_new();
+      var ws = XLSX.utils.aoa_to_sheet([['EMPRESA', 'CLAVE', 'NOMBRE DEL CENTRO DE COSTOS']]);
+      ws['!cols'] = [{ wch: 48 }, { wch: 12 }, { wch: 55 }];
+      XLSX.utils.book_append_sheet(wb, ws, 'CENTROS DE COSTO');
+      var we = XLSX.utils.aoa_to_sheet([['EMPRESAS VÁLIDAS (copia el nombre tal cual)']].concat(O.EMPRESAS.map(function (e) { return [e.nombre]; })));
+      we['!cols'] = [{ wch: 55 }];
+      XLSX.utils.book_append_sheet(wb, we, 'EMPRESAS');
+      var wi = XLSX.utils.aoa_to_sheet([
+        ['CÓMO LLENAR EL LAYOUT'], [''],
+        ['1. Llena la hoja "CENTROS DE COSTO": una fila por cada centro de costos nuevo.'],
+        ['2. EMPRESA: copia el nombre exacto de la hoja "EMPRESAS".'],
+        ['3. CLAVE: solo números o letras, sin espacios (ej. 148 o 705-1).'],
+        ['4. NOMBRE DEL CENTRO DE COSTOS: el nombre sin la clave (ej. BODEGA LA PAZ).'],
+        ['5. No cambies los encabezados. Guarda el archivo y súbelo en el panel con "Subir Excel".'], [''],
+        ['Ejemplo:'], ['EMPRESA', 'CLAVE', 'NOMBRE DEL CENTRO DE COSTOS'], [O.EMPRESAS[0] ? O.EMPRESAS[0].nombre : 'GRUPO FIRME DE MEXICO', '148', 'BODEGA LA PAZ']
+      ]);
+      wi['!cols'] = [{ wch: 70 }, { wch: 12 }, { wch: 40 }];
+      XLSX.utils.book_append_sheet(wb, wi, 'INSTRUCCIONES');
+      XLSX.writeFile(wb, 'Layout_Centros_de_Costo.xlsx');
+    }).catch(function () { toast('No se pudo generar el layout. Revisa tu conexión.'); });
+  };
+  $('ccb-file').addEventListener('change', function () {
+    var f = this.files[0]; this.value = ''; if (!f) return;
+    ccErr(''); $('ccb-up-lbl').textContent = 'Leyendo…';
+    Promise.all([cargarXLSX(), f.arrayBuffer(), api({ action: 'ccExtra' }).then(function (d) { if (d && d.ok) ccExtra = d.items || {}; }).catch(function () {})]).then(function (r) {
+      var wb = XLSX.read(r[1], { type: 'array' });
+      var nombreHoja = wb.SheetNames.filter(function (n) { return normE(n) === 'CENTROS DE COSTO'; })[0] || wb.SheetNames[0];
+      var aoa = XLSX.utils.sheet_to_json(wb.Sheets[nombreHoja], { header: 1, defval: '', raw: false });
+      var h = -1, ci = {};
+      for (var i = 0; i < Math.min(aoa.length, 10) && h < 0; i++) {
+        var fila = aoa[i].map(normE);
+        var e = fila.indexOf('EMPRESA'), c = fila.indexOf('CLAVE'), n = fila.findIndex(function (x) { return x.indexOf('NOMBRE') === 0; });
+        if (e >= 0 && c >= 0 && n >= 0) { h = i; ci = { e: e, c: c, n: n }; }
+      }
+      if (h < 0) throw new Error('No encontré los encabezados EMPRESA, CLAVE y NOMBRE. Usa el layout descargado.');
+      var empresas = O.EMPRESAS.map(function (x) { return x.nombre; }), vistos = {};
+      ccbFilas = [];
+      aoa.slice(h + 1).forEach(function (row, k) {
+        var empTxt = String(row[ci.e] || '').trim(), clave = String(row[ci.c] || '').replace(/\s+/g, '').toUpperCase(), nom = String(row[ci.n] || '').replace(/\s+/g, ' ').trim().toUpperCase();
+        if (!empTxt && !clave && !nom) return;
+        var ne = normE(empTxt), emp = empresas.filter(function (x) { return normE(x) === ne; })[0];
+        if (!emp && ne) { var parc = empresas.filter(function (x) { return normE(x).indexOf(ne) >= 0; }); if (parc.length === 1) emp = parc[0]; }
+        if (nom.indexOf(clave + ' - ') === 0) nom = nom.slice(clave.length + 3).trim();
+        var err = '';
+        if (!emp) err = empTxt ? 'Empresa no reconocida' : 'Falta la empresa';
+        else if (!/^[A-Z0-9][A-Z0-9.\-]{0,14}$/.test(clave)) err = clave ? 'Clave no válida' : 'Falta la clave';
+        else if (!nom) err = 'Falta el nombre';
+        else {
+          var ya = (O.CAT.ccPorEmpresa[emp] || []).concat(ccExtra[emp] || []).filter(function (c) { return c.split(' - ')[0].trim().toUpperCase() === clave; })[0];
+          if (ya) err = 'Ya existe: ' + ya;
+          else if (vistos[emp + '|' + clave]) err = 'Repetida en el Excel';
+        }
+        if (!err) vistos[emp + '|' + clave] = 1;
+        ccbFilas.push({ fila: h + 2 + k, empresa: emp || empTxt, clave: clave, nombre: nom, err: err });
+      });
+      if (!ccbFilas.length) throw new Error('El Excel no trae filas con centros de costo.');
+      ccbPintar();
+    }).catch(function (x) { ccErr((x && x.message) || 'No se pudo leer el Excel.'); $('ccb-prev').hidden = true; })
+      .then(function () { $('ccb-up-lbl').textContent = '⬆ Subir Excel'; });
+  });
+  function ccbPintar() {
+    var ok = ccbFilas.filter(function (x) { return !x.err && !x.hecho; }).length, mal = ccbFilas.filter(function (x) { return x.err; }).length, hechos = ccbFilas.filter(function (x) { return x.hecho; }).length;
+    $('ccb-sum').textContent = ccbFilas.length + ' filas leídas · ' + ok + ' listas para cargar' + (mal ? ' · ' + mal + ' con error (no se cargan)' : '') + (hechos ? ' · ' + hechos + ' cargadas' : '');
+    $('ccb-list').innerHTML = ccbFilas.map(function (x) {
+      var est = x.hecho ? '<span class="ok-t">✓ Cargado</span>' : x.err ? '<span class="bad-t">✕ ' + esc(x.err) + '</span>' : '<span class="ok-t">Lista</span>';
+      return '<tr><td class="mono">' + x.fila + '</td><td class="wrap">' + esc(x.empresa || '—') + '</td><td class="wrap">' + esc((x.clave || '?') + ' - ' + (x.nombre || '?')) + '</td><td class="wrap">' + est + '</td></tr>';
+    }).join('');
+    $('ccb-go').textContent = 'Cargar ' + ok + ' CC'; $('ccb-go').disabled = !ok;
+    $('ccb-prev').hidden = false;
+  }
+  $('ccb-cancel').onclick = function () { ccbFilas = []; $('ccb-prev').hidden = true; };
+  $('ccb-go').onclick = function () {
+    var pend = ccbFilas.filter(function (x) { return !x.err && !x.hecho; }); if (!pend.length) return;
+    var btn = this; btn.disabled = true; $('ccb-cancel').disabled = true; var n = 0;
+    pend.reduce(function (p, x) {
+      return p.then(function () {
+        btn.textContent = 'Cargando ' + (++n) + ' de ' + pend.length + '…';
+        return post({ accion: 'ccSave', empresa: x.empresa, clave: x.clave, nombre: x.nombre })
+          .then(function (d) { if (d && d.ok) x.hecho = true; else x.err = (d && d.error) || 'No se pudo guardar'; })
+          .catch(function () { x.err = 'Sin conexión con el servidor'; });
+      });
+    }, Promise.resolve()).then(function () {
+      var hechos = pend.filter(function (x) { return x.hecho; }).length;
+      toast(hechos + ' CC cargados' + (hechos < pend.length ? ' · ' + (pend.length - hechos) + ' con error' : '') + '. Ya aparecen en el formulario.');
+      $('ccb-cancel').disabled = false; ccbPintar(); return ccLoad();
+    });
   };
   // ---------- menú de pestañas ----------
   var vista = 'ord';
