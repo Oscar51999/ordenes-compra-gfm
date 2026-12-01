@@ -54,6 +54,11 @@
   .ccb-btns label.btn { cursor: pointer; margin: 0; }
   .ccb .ok-t { color: #15803D; font-weight: 600; }
   .ccb .bad-t { color: #B91C1C; font-weight: 600; }
+  .modal.pv-modal { z-index: 80; }
+  .modal.pv-modal .card.pv-card { width: min(1000px, 96vw); height: 92vh; max-height: none; display: flex; flex-direction: column; padding: 14px; overflow: hidden; }
+  .pv-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pv-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  #pv-frame { flex: 1; width: 100%; border: 1px solid var(--border); border-radius: 8px; background: #525659; }
   .list td.com { min-width: 110px; max-width: 220px; white-space: normal; font-size: 12px; line-height: 1.35; }
   .list .c { text-align: center; white-space: nowrap; }
   .list tr.row:hover td { background: color-mix(in srgb, var(--c1) 7%, var(--surface)); }
@@ -254,6 +259,19 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="oc-core.js"></script>
+<div class="modal pv-modal" id="pdf-modal" hidden>
+  <div class="card pv-card">
+    <div class="pv-head">
+      <strong id="pv-title">PDF</strong>
+      <div class="pv-acts">
+        <a class="btn ghost sm" id="pv-open" target="_blank" rel="noopener">Abrir en pestaña ↗</a>
+        <button class="btn sm" id="pv-dl" type="button">⬇ Descargar</button>
+        <button class="btn ghost sm" id="pv-close" type="button">Cerrar ✕</button>
+      </div>
+    </div>
+    <iframe id="pv-frame" title="Vista previa del PDF"></iframe>
+  </div>
+</div>
 <script>
 (function () {
   'use strict';
@@ -335,9 +353,10 @@
     $('empty').hidden = rows.length > 0;
     $('tbl').innerHTML = '<tr><th>Folio</th><th>Fecha</th><th>Estado</th><th>Proveedor</th><th>Solicita</th><th>Centro de costos</th><th class="r">Total</th><th>Pago aprox.</th><th>Comentarios</th><th class="c">PDF</th></tr>' + rows.map(function (r) {
       var flags = (vencida(r) ? '<span class="flag">VENCIDA</span>' : '') + (nuevoPend(r) ? '<span class="flag" style="color:var(--warn)">PROV. NUEVO</span>' : '');
-      return '<tr class="row" data-f="' + esc(r.folio) + '"><td class="mono">' + esc(r.folio) + (r.reqFolio ? '<br><span class="hint" style="margin:0">' + esc(r.reqFolio) + '</span>' : '') + '</td><td>' + O.fmtDate(r.fecha) + '</td><td>' + badge(r.estado) + '</td><td class="wrap">' + esc(r.provNombre) + flags + '</td><td class="wrap">' + esc(r.solicitante) + '</td><td class="wrap">' + esc(r.cc) + '</td><td class="r">' + money(r.total, r.moneda) + '</td><td>' + O.fmtDate(r.fechaPagoEstimada) + '</td><td class="com">' + comentarioCelda(r) + '</td><td class="c"><button type="button" class="btn ghost sm row-pdf" data-f="' + esc(r.folio) + '" title="Descargar PDF con el logo de ' + esc(r.empresa) + '">⬇ PDF</button></td></tr>';
+      return '<tr class="row" data-f="' + esc(r.folio) + '"><td class="mono">' + esc(r.folio) + (r.reqFolio ? '<br><span class="hint" style="margin:0">' + esc(r.reqFolio) + '</span>' : '') + '</td><td>' + O.fmtDate(r.fecha) + '</td><td>' + badge(r.estado) + '</td><td class="wrap">' + esc(r.provNombre) + flags + '</td><td class="wrap">' + esc(r.solicitante) + '</td><td class="wrap">' + esc(r.cc) + '</td><td class="r">' + money(r.total, r.moneda) + '</td><td>' + O.fmtDate(r.fechaPagoEstimada) + '</td><td class="com">' + comentarioCelda(r) + '</td><td class="c" style="white-space:nowrap"><button type="button" class="btn ghost sm row-ver" data-f="' + esc(r.folio) + '" title="Ver el PDF sin descargarlo">👁 Ver</button> <button type="button" class="btn ghost sm row-pdf" data-f="' + esc(r.folio) + '" title="Descargar PDF con el logo de ' + esc(r.empresa) + '">⬇</button></td></tr>';
     }).join('');
     Array.prototype.forEach.call($('tbl').querySelectorAll('tr.row'), function (tr) { tr.onclick = function () { openDetail(all.filter(function (x) { return x.folio === tr.dataset.f; })[0]); }; });
+    Array.prototype.forEach.call($('tbl').querySelectorAll('.row-ver'), function (b) { b.onclick = function (ev) { ev.stopPropagation(); verPdf(all.filter(function (x) { return x.folio === b.dataset.f; })[0]); }; });
     Array.prototype.forEach.call($('tbl').querySelectorAll('.row-pdf'), function (b) { b.onclick = function (ev) { ev.stopPropagation(); descargarPdf(all.filter(function (x) { return x.folio === b.dataset.f; })[0]); }; });
   }
   // Último comentario de la orden (del panel o del autorizador) para la columna Comentarios.
@@ -348,6 +367,24 @@
     var corto = c.length > 90 ? c.slice(0, 88) + '…' : c;
     return '<span title="' + esc(c) + '">' + esc(corto) + '</span>' + (quien ? '<br><span class="hint" style="margin:0">' + esc(quien) + '</span>' : '');
   }
+  // Ver el PDF en pantalla, sin descargarlo
+  var pvUrl = null, pvDoc = null, pvFolio = '';
+  function verPdf(r) {
+    if (!r) return;
+    busy(true, 'Generando PDF…');
+    O.buildPdf(r, { clabeCompleta: true }).then(function (doc) {
+      if (pvUrl) URL.revokeObjectURL(pvUrl);
+      pvDoc = doc; pvFolio = r.folio; pvUrl = URL.createObjectURL(doc.output('blob'));
+      $('pv-title').textContent = r.folio + ' · ' + (r.provNombre || '');
+      $('pv-frame').src = pvUrl; $('pv-open').href = pvUrl;
+      $('pdf-modal').hidden = false;
+    }).catch(function () { toast('No se pudo generar el PDF'); }).then(function () { busy(false); });
+  }
+  function cerrarVisor() { $('pdf-modal').hidden = true; $('pv-frame').src = 'about:blank'; }
+  $('pv-close').onclick = cerrarVisor;
+  $('pdf-modal').addEventListener('click', function (e) { if (e.target === this) cerrarVisor(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('pdf-modal').hidden) cerrarVisor(); });
+  $('pv-dl').onclick = function () { if (pvDoc) pvDoc.save(pvFolio + '_FO-GF-02.pdf'); };
   function descargarPdf(r) {
     if (!r) return;
     busy(true, 'Generando PDF…');
@@ -504,7 +541,8 @@
       (vencida(r) ? '<p class="note warn">El pago estimado (' + O.fmtDate(r.fechaPagoEstimada) + ') ya venció.</p>' : '') +
       (nuevoPend(r) ? '<p class="note warn">Proveedor nuevo #' + esc(r.provNum) + ': valida sus datos en la pestaña Proveedores de la hoja.</p>' : '') +
       '<div class="card"><p class="sub-title section-title" style="font-size:16px">Acciones</p><div class="acts">' +
-        '<button class="btn sm" id="a-pdf" type="button">⬇ PDF FO-GF-02</button>' +
+        '<button class="btn sm" id="a-ver" type="button">👁 Ver PDF</button>' +
+        '<button class="btn ghost sm" id="a-pdf" type="button">⬇ Descargar PDF</button>' +
         (['autorizada', 'enviada'].indexOf(r.estado) >= 0 ? '<button class="btn ok sm" id="a-send" type="button">✉ ' + (r.estado === 'enviada' ? 'Reenviar' : 'Enviar') + ' al proveedor</button>' : '') +
         (r.estado === 'por_autorizar' ? '<button class="btn ghost sm" id="a-remind" type="button">Recordar a ' + esc(r.autoriza) + '</button>' : '') +
         (r.carpetaUrl ? '<a class="btn ghost sm" target="_blank" rel="noopener" href="' + esc(r.carpetaUrl) + '">Carpeta Drive</a>' : '') +
@@ -533,6 +571,7 @@
       '<div class="card"><p class="section-title" style="font-size:16px">Historial</p><ul class="hist">' + (r.historial || []).slice().reverse().map(function (h) { return '<li><span class="when">' + esc(h.f ? new Date(h.f).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</span> · ' + badge(h.e) + ' · <b>' + esc(h.u) + '</b>' + (h.c ? '<br>' + esc(h.c) : '') + '</li>'; }).join('') + '</ul></div>';
 
     $('a-pdf').onclick = function () { descargarPdf(r); };
+    $('a-ver').onclick = function () { verPdf(r); };
     Array.prototype.forEach.call($('d-body').querySelectorAll('.doc-dl'), function (b) { b.onclick = function () { descargarDoc(r, +b.dataset.i); }; });
     if ($('doc-zip')) $('doc-zip').onclick = function () { descargarDoc(r, 'zip'); };
     if ($('a-send')) $('a-send').onclick = function () { $('s-to').value = r.provCorreo || ''; $('s-msg').value = ''; $('s-err').classList.remove('show'); $('send-modal').hidden = false; $('s-to').focus(); };
