@@ -291,17 +291,25 @@
   }
   $('f-empresa').addEventListener('change', fillCc);
   fillCc();
-  // CC agregados desde el panel
+  // CC agregados desde el panel de Compras y desde el panel de Comprobaciones (alta o layout)
+  var COMP_API = 'https://script.google.com/macros/s/AKfycbxExFJ6u-Hiwju3MHSQTFSa8byRRdY3WudzzJ2gsDdbs3q0iQ8xb92-R-WIueEf6s0dZQ/exec';
   if (APPS_SCRIPT_URL) {
-    fetch(APPS_SCRIPT_URL + '?action=ccExtra').then(function (r) { return r.json(); }).then(function (d) {
-      var ex = (d && d.ok && d.items) || {}, n = 0;
-      Object.keys(ex).forEach(function (emp) {
-        var l = CAT.ccPorEmpresa[emp] = CAT.ccPorEmpresa[emp] || [];
-        ex[emp].forEach(function (cc) { if (l.indexOf(cc) < 0) { l.push(cc); n++; } if (CAT.cc.indexOf(cc) < 0) CAT.cc.push(cc); });
-        l.sort(function (a, b) { return a.localeCompare(b, 'es', { numeric: true }); });
+    var getEx = function (u) { return fetch(u + '?action=ccExtra').then(function (r) { return r.json(); }).then(function (d) { return (d && d.ok && d.items) || {}; }).catch(function () { return {}; }); };
+    Promise.all([getEx(APPS_SCRIPT_URL), getEx(COMP_API)]).then(function (res) {
+      var n = 0;
+      res.forEach(function (ex) {
+        Object.keys(ex).forEach(function (emp) {
+          var l = CAT.ccPorEmpresa[emp] = CAT.ccPorEmpresa[emp] || [];
+          (ex[emp] || []).forEach(function (cc) {
+            var cl = String(cc).split(' - ')[0].trim().toUpperCase();
+            if (l.some(function (c) { return String(c).split(' - ')[0].trim().toUpperCase() === cl; })) return;
+            l.push(cc); n++; if (CAT.cc.indexOf(cc) < 0) CAT.cc.push(cc);
+          });
+          l.sort(function (a, b) { return a.localeCompare(b, 'es', { numeric: true }); });
+        });
       });
       if (n) fillCc();
-    }).catch(function () {});
+    });
   }
   try { var me = JSON.parse(localStorage.getItem('gfm_oc_me') || '{}'); ['solicitante', 'correo', 'autoriza', 'correo-aut'].forEach(function (k) { if (me[k]) $('f-' + k).value = me[k]; }); } catch (e) {}
 

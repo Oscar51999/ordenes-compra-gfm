@@ -660,23 +660,28 @@
     $('p-clabe').previousElementSibling.textContent = edit ? 'CLABE interbancaria' : 'CLABE interbancaria *';
   }
   // ---------- centros de costo ----------
-  var ccExtra = {};
+  var ccExtra = {}, ccComp = {};
+  var COMP_API = 'https://script.google.com/macros/s/AKfycbxExFJ6u-Hiwju3MHSQTFSa8byRRdY3WudzzJ2gsDdbs3q0iQ8xb92-R-WIueEf6s0dZQ/exec';
+  function ccClave(c) { return String(c).split(' - ')[0].trim().toUpperCase(); }
+  function ccTodos(emp) { return (O.CAT.ccPorEmpresa[emp] || []).concat(ccExtra[emp] || [], ccComp[emp] || []); }
+  function ccLoadComp() { return fetch(COMP_API + '?action=ccExtra').then(function (r) { return r.json(); }).then(function (d) { ccComp = (d && d.ok && d.items) || {}; }).catch(function () { ccComp = {}; }); }
   function ccSortF(a, b) { return a.localeCompare(b, 'es', { numeric: true }); }
   function ccErr(m) { $('cc-err').textContent = m || ''; $('cc-err').classList.toggle('show', !!m); }
   $('cc-f-emp').innerHTML = O.EMPRESAS.map(function (e) { return '<option>' + esc(e.nombre) + '</option>'; }).join('');
   function ccLoad() {
     $('cc-list').innerHTML = '<tr><td colspan="2">Cargando…</td></tr>';
-    return api({ action: 'ccExtra' }).then(function (d) { if (!d || !d.ok) throw 0; ccExtra = d.items || {}; ccRender(); })
+    return Promise.all([api({ action: 'ccExtra' }), ccLoadComp()]).then(function (r) { var d = r[0]; if (!d || !d.ok) throw 0; ccExtra = d.items || {}; ccRender(); })
       .catch(function () { $('cc-list').innerHTML = '<tr><td colspan="2">No se pudieron cargar los centros de costo.</td></tr>'; });
   }
   function ccRender() {
-    var emp = $('cc-f-emp').value, base = O.CAT.ccPorEmpresa[emp] || [], ex = (ccExtra[emp] || []).filter(function (c) { return base.indexOf(c) < 0; });
+    var emp = $('cc-f-emp').value, base = O.CAT.ccPorEmpresa[emp] || [], ex = (ccExtra[emp] || []).filter(function (c) { return !base.some(function (b) { return ccClave(b) === ccClave(c); }); });
+    var exc = (ccComp[emp] || []).filter(function (c) { return !base.concat(ex).some(function (b) { return ccClave(b) === ccClave(c); }); });
     var q = String($('cc-q').value || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    var rows = base.map(function (c) { return { cc: c, nuevo: false }; }).concat(ex.map(function (c) { return { cc: c, nuevo: true }; }))
+    var rows = base.map(function (c) { return { cc: c, nuevo: false }; }).concat(ex.map(function (c) { return { cc: c, nuevo: true }; })).concat(exc.map(function (c) { return { cc: c, comp: true }; }))
       .filter(function (x) { return !q || x.cc.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').indexOf(q) >= 0; })
       .sort(function (a, b) { return ccSortF(a.cc, b.cc); });
-    $('cc-count').textContent = rows.length + ' CC' + (ex.length ? ' · ' + ex.length + ' agregados desde el panel' : '');
-    $('cc-list').innerHTML = rows.length ? rows.map(function (x, i) { return '<tr><td class="wrap">' + esc(x.cc) + (x.nuevo ? ' <b style="color:var(--c2)">· Agregado</b>' : '') + '</td><td style="text-align:right">' + (x.nuevo ? '<button class="btn ghost sm cc-del" data-i="' + i + '" type="button">Quitar</button>' : '<span class="hint" style="margin:0">Catálogo</span>') + '</td></tr>'; }).join('') : '<tr><td colspan="2">Sin resultados.</td></tr>';
+    $('cc-count').textContent = rows.length + ' CC' + (ex.length ? ' · ' + ex.length + ' agregados aquí' : '') + (exc.length ? ' · ' + exc.length + ' de Comprobaciones' : '');
+    $('cc-list').innerHTML = rows.length ? rows.map(function (x, i) { return '<tr><td class="wrap">' + esc(x.cc) + (x.nuevo ? ' <b style="color:var(--c2)">· Agregado</b>' : '') + (x.comp ? ' <b style="color:#8A4B00">· De Comprobaciones</b>' : '') + '</td><td style="text-align:right">' + (x.comp ? '<span class="hint" style="margin:0" title="Se quita desde el panel de Comprobaciones">Comprobaciones</span>' : '') + (x.comp ? '' : (x.nuevo ? '<button class="btn ghost sm cc-del" data-i="' + i + '" type="button">Quitar</button>' : '<span class="hint" style="margin:0">Catálogo</span>')) + '</td></tr>'; }).join('') : '<tr><td colspan="2">Sin resultados.</td></tr>';
     $('cc-list').querySelectorAll('.cc-del').forEach(function (b) { b.onclick = function () {
       var x = rows[+b.dataset.i]; if (!window.confirm('¿Quitar el CC "' + x.cc + '" de ' + emp + '? Ya no aparecerá en el formulario.')) return; b.disabled = true;
       post({ accion: 'ccDel', empresa: emp, cc: x.cc }).then(function (d) { if (!d || !d.ok) throw 0; toast('CC quitado: ' + x.cc); return ccLoad(); })
@@ -690,7 +695,7 @@
     if (!emp) return ccErr('Selecciona la empresa.');
     if (!/^[A-Z0-9][A-Z0-9.\-]{0,14}$/.test(clave)) return ccErr('La clave del CC solo lleva números o letras (ej. 148).');
     if (!nom) return ccErr('Escribe el nombre del centro de costos.');
-    var ya = (O.CAT.ccPorEmpresa[emp] || []).concat(ccExtra[emp] || []).filter(function (c) { return c.split(' - ')[0].trim().toUpperCase() === clave; })[0];
+    var ya = ccTodos(emp).filter(function (c) { return ccClave(c) === clave; })[0];
     if (ya) return ccErr('Esa empresa ya tiene el CC ' + clave + ': ' + ya + '.');
     ccErr(''); $('cc-save').disabled = true;
     post({ accion: 'ccSave', empresa: emp, clave: clave, nombre: nom }).then(function (d) {
@@ -730,7 +735,7 @@
   $('ccb-file').addEventListener('change', function () {
     var f = this.files[0]; this.value = ''; if (!f) return;
     ccErr(''); $('ccb-up-lbl').textContent = 'Leyendo…';
-    Promise.all([cargarXLSX(), f.arrayBuffer(), api({ action: 'ccExtra' }).then(function (d) { if (d && d.ok) ccExtra = d.items || {}; }).catch(function () {})]).then(function (r) {
+    Promise.all([cargarXLSX(), f.arrayBuffer(), api({ action: 'ccExtra' }).then(function (d) { if (d && d.ok) ccExtra = d.items || {}; }).catch(function () {}), ccLoadComp()]).then(function (r) {
       var wb = XLSX.read(r[1], { type: 'array' });
       var nombreHoja = wb.SheetNames.filter(function (n) { return normE(n) === 'CENTROS DE COSTO'; })[0] || wb.SheetNames[0];
       var aoa = XLSX.utils.sheet_to_json(wb.Sheets[nombreHoja], { header: 1, defval: '', raw: false });
@@ -754,7 +759,7 @@
         else if (!/^[A-Z0-9][A-Z0-9.\-]{0,14}$/.test(clave)) err = clave ? 'Clave no válida' : 'Falta la clave';
         else if (!nom) err = 'Falta el nombre';
         else {
-          var ya = (O.CAT.ccPorEmpresa[emp] || []).concat(ccExtra[emp] || []).filter(function (c) { return c.split(' - ')[0].trim().toUpperCase() === clave; })[0];
+          var ya = ccTodos(emp).filter(function (c) { return ccClave(c) === clave; })[0];
           if (ya) err = 'Ya existe: ' + ya;
           else if (vistos[emp + '|' + clave]) err = 'Repetida en el Excel';
         }
