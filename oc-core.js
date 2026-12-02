@@ -32,7 +32,7 @@
   CAT.tasasIva = [{ v: '0.16', l: '16 %' }, { v: '0.08', l: '8 % (frontera)' }, { v: '0', l: '0 %' }, { v: 'EXENTO', l: 'Exento' }];
 
   var ESTADOS = [
-    { id: 'por_autorizar', l: 'Pendiente', tone: 'warn' },
+    { id: 'por_autorizar', l: 'Por autorizar', tone: 'warn' },
     { id: 'autorizada', l: 'Autorizada', tone: 'ok' },
     { id: 'rechazada', l: 'Rechazada', tone: 'bad' },
     { id: 'enviada', l: 'Enviada al proveedor', tone: 'info' },

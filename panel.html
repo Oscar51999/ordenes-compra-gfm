@@ -59,6 +59,13 @@
   .pv-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
   .pv-acts { display: flex; gap: 8px; flex-wrap: wrap; }
   #pv-frame { flex: 1; width: 100%; border: 1px solid var(--border); border-radius: 8px; background: #525659; }
+  .list .tbl thead tr.colf th { padding: 4px 5px 8px; background: inherit; }
+  .list .tbl thead tr.colf input, .list .tbl thead tr.colf select { width: 100%; min-width: 70px; font: inherit; font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--ink); }
+  .ei { display: inline-block; font-size: 11px; font-weight: 700; border: 1px solid; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+  .ei-sel { font: inherit; font-size: 11px; font-weight: 600; padding: 4px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); width: 132px; }
+  .ei-sel.v-EN_PROCESO { color: #1D4ED8; } .ei-sel.v-COMPLETADA { color: #15803D; } .ei-sel.v-CON_DETALLES { color: #B45309; } .ei-sel.v-ALTA_DE_PROVEEDOR { color: #7C3AED; }
+  body.consulta #kpis, body.consulta .tabs, body.consulta #b-xlsx, body.consulta .only-admin, body.consulta #f-alerta { display: none !important; }
+  body.consulta tr.row { cursor: default; }
   .list td.com { min-width: 110px; max-width: 220px; white-space: normal; font-size: 12px; line-height: 1.35; }
   .list .c { text-align: center; white-space: nowrap; }
   .list tr.row:hover td { background: color-mix(in srgb, var(--c1) 7%, var(--surface)); }
@@ -132,7 +139,7 @@
         <button class="btn ghost sm" id="b-logout" type="button">Salir</button>
         <button class="btn ghost sm" id="b-refresh" type="button">↻ Actualizar</button>
         <button class="btn ghost sm" id="b-xlsx" type="button">⬇ Exportar Excel</button>
-        <a class="btn sm" href="index.html" target="_blank" rel="noopener">+ Nueva orden</a>
+        <a class="btn sm only-admin" href="index.html" target="_blank" rel="noopener">+ Nueva orden</a>
       </div>
     </div>
     <div class="tabs" role="tablist">
@@ -152,7 +159,7 @@
       <select id="f-semana" aria-label="Filtrar por semana"></select>
       <input type="search" id="f-com" list="dl-com" placeholder="Filtrar por comentario…" aria-label="Filtrar por comentario" autocomplete="off"><datalist id="dl-com"></datalist>
     </div>
-    <div class="list"><div class="tbl"><table id="tbl"></table></div><p class="empty" id="empty" hidden>No hay órdenes con estos filtros.</p></div>
+    <div class="list"><div class="tbl"><table id="tbl"><thead id="tbl-h"></thead><tbody id="tbl-b"></tbody></table></div><p class="empty" id="empty" hidden>No hay órdenes con estos filtros.</p></div>
     </section>
     <section id="v-prov" hidden>
       <div class="filters" style="grid-template-columns:1fr auto">
@@ -204,7 +211,6 @@
     <input type="text" id="d-com" placeholder="Comentario para el solicitante (obligatorio si rechazas)">
     <div class="btns">
       <button class="btn ok" id="d-ok" type="button">✓ Aceptar</button>
-      <button class="btn pend" id="d-pend" type="button">⏸ Pendiente</button>
       <button class="btn danger" id="d-no" type="button">✕ Rechazar</button>
       <button class="btn unauth" id="d-unauth" type="button" hidden>↺ Desautorizar</button>
     </div>
@@ -293,7 +299,7 @@
   function post(body) { body.key = KEY; return fetch(APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
 
   // ---------- acceso ----------
-  var USER = '';
+  var USER = '', ROL = 'admin';
   function tryLogin(key, silent) {
     if (!APPS_SCRIPT_URL) { $('gate-error').textContent = 'El panel aún no está conectado al servidor.'; $('gate-error').classList.add('show'); return; }
     if (!silent && (key.split('|')[0].trim() === '' || key.indexOf('|') < 0 || !key.split('|').slice(1).join('|'))) { $('gate-error').textContent = 'Escribe tu usuario y contraseña.'; $('gate-error').classList.add('show'); return; }
@@ -302,7 +308,8 @@
     api({ action: 'ping' }).then(function (d) {
       if (!d || !d.ok) { KEY = ''; try { sessionStorage.removeItem('gfm_oc_key'); } catch (e) {} if (!silent) { $('gate-error').textContent = d && d.error === 'unauthorized' ? 'Usuario o contraseña incorrectos.' : 'No se pudo conectar con el servidor.'; $('gate-error').classList.add('show'); } return; }
       try { sessionStorage.setItem('gfm_oc_key', key); } catch (e) {}
-      USER = d.usuario || ''; $('who').textContent = USER ? '👤 ' + USER : '';
+      USER = d.usuario || ''; ROL = d.rol === 'consulta' ? 'consulta' : 'admin'; document.body.classList.toggle('consulta', ROL === 'consulta'); $('who').textContent = USER ? '👤 ' + USER + (ROL === 'consulta' ? ' · solo consulta' : '') : '';
+      if (ROL === 'consulta') verVista('ord');
       $('gate').hidden = true; $('app').hidden = false; load(); timer = setInterval(load, POLL_MS);
     }).catch(function () { $('gate-error').textContent = 'No se pudo conectar con el servidor.'; $('gate-error').classList.add('show'); }).then(function () { $('g-btn').disabled = false; });
   }
@@ -338,7 +345,7 @@
   function totMXN(r) { return O.num(r.totalMXN || r.total); }
 
   var KPIS = [
-    { id: 'por_autorizar', l: 'Pendientes', f: function (r) { return r.estado === 'por_autorizar'; } },
+    { id: 'por_autorizar', l: 'Por autorizar', f: function (r) { return r.estado === 'por_autorizar'; } },
     { id: 'autorizada', l: 'Autorizadas sin enviar', f: function (r) { return r.estado === 'autorizada'; } },
     { id: 'transito', l: 'Enviadas / recibidas', f: function (r) { return r.estado === 'enviada' || r.estado === 'recibida'; } },
     { id: 'facturada', l: 'Facturadas por pagar', f: function (r) { return r.estado === 'facturada'; } },
@@ -351,13 +358,79 @@
     PeriodoFiltro.update(all.map(fechaOC));
     var rows = filtered();
     $('empty').hidden = rows.length > 0;
-    $('tbl').innerHTML = '<tr><th>Folio</th><th>Fecha</th><th>Estado</th><th>Proveedor</th><th>Solicita</th><th>Centro de costos</th><th class="r">Total</th><th>Pago aprox.</th><th>Comentarios</th><th class="c">PDF</th></tr>' + rows.map(function (r) {
-      var flags = (vencida(r) ? '<span class="flag">VENCIDA</span>' : '') + (nuevoPend(r) ? '<span class="flag" style="color:var(--warn)">PROV. NUEVO</span>' : '');
-      return '<tr class="row" data-f="' + esc(r.folio) + '"><td class="mono">' + esc(r.folio) + (r.reqFolio ? '<br><span class="hint" style="margin:0">' + esc(r.reqFolio) + '</span>' : '') + '</td><td>' + O.fmtDate(r.fecha) + '</td><td>' + badge(r.estado) + '</td><td class="wrap">' + esc(r.provNombre) + flags + '</td><td class="wrap">' + esc(r.solicitante) + '</td><td class="wrap">' + esc(r.cc) + '</td><td class="r">' + money(r.total, r.moneda) + '</td><td>' + O.fmtDate(r.fechaPagoEstimada) + '</td><td class="com">' + comentarioCelda(r) + '</td><td class="c" style="white-space:nowrap"><button type="button" class="btn ghost sm row-ver" data-f="' + esc(r.folio) + '" title="Ver el PDF sin descargarlo">👁 Ver</button> <button type="button" class="btn ghost sm row-pdf" data-f="' + esc(r.folio) + '" title="Descargar PDF con el logo de ' + esc(r.empresa) + '">⬇</button></td></tr>';
-    }).join('');
-    Array.prototype.forEach.call($('tbl').querySelectorAll('tr.row'), function (tr) { tr.onclick = function () { openDetail(all.filter(function (x) { return x.folio === tr.dataset.f; })[0]); }; });
+    ensureHead(); llenarSelCols();
+    var cols = colsDef();
+    $('tbl-b').innerHTML = rows.map(function (r) { return '<tr class="row" data-f="' + esc(r.folio) + '">' + cols.map(function (c) { return c.td(r); }).join('') + '</tr>'; }).join('');
+    if (ROL !== 'consulta') Array.prototype.forEach.call($('tbl').querySelectorAll('tr.row'), function (tr) { tr.onclick = function () { openDetail(all.filter(function (x) { return x.folio === tr.dataset.f; })[0]); }; });
+    Array.prototype.forEach.call($('tbl').querySelectorAll('.ei-sel'), function (sel) {
+      sel.onclick = function (ev) { ev.stopPropagation(); };
+      sel.onchange = function () { guardarInterno(sel.dataset.f, { estatusInterno: sel.value }); };
+    });
     Array.prototype.forEach.call($('tbl').querySelectorAll('.row-ver'), function (b) { b.onclick = function (ev) { ev.stopPropagation(); verPdf(all.filter(function (x) { return x.folio === b.dataset.f; })[0]); }; });
     Array.prototype.forEach.call($('tbl').querySelectorAll('.row-pdf'), function (b) { b.onclick = function (ev) { ev.stopPropagation(); descargarPdf(all.filter(function (x) { return x.folio === b.dataset.f; })[0]); }; });
+  }
+  // ---------- columnas de la lista y filtros por columna ----------
+  var ESTATUS_INT = ['EN PROCESO', 'COMPLETADA', 'CON DETALLES', 'ALTA DE PROVEEDOR'];
+  var EI_COLOR = { 'EN PROCESO': '#1D4ED8', 'COMPLETADA': '#15803D', 'CON DETALLES': '#B45309', 'ALTA DE PROVEEDOR': '#7C3AED' };
+  function eiBadge(v) { return v ? '<span class="ei" style="color:' + (EI_COLOR[v] || '#555') + '">' + esc(v) + '</span>' : '<span class="hint" style="margin:0">—</span>'; }
+  function eiSelect(r) {
+    var v = r.estatusInterno || '';
+    return '<select class="ei-sel v-' + v.replace(/ /g, '_') + '" data-f="' + esc(r.folio) + '" aria-label="Estatus interno de ' + esc(r.folio) + '"><option value="">— Sin estatus</option>' + ESTATUS_INT.map(function (e) { return '<option' + (e === v ? ' selected' : '') + '>' + e + '</option>'; }).join('') + '</select>';
+  }
+  function unicos(f) { var o = {}; all.forEach(function (r) { var v = String(f(r) || '').trim(); if (v) o[v] = 1; }); return Object.keys(o).sort(); }
+  function estadoLbl(r) { return O.ESTADO_LABEL[r.estado] || r.estado; }
+  var C = {
+    folio: { l: 'Folio', f: 'text', v: function (r) { return r.folio + ' ' + (r.reqFolio || ''); }, td: function (r) { return '<td class="mono">' + esc(r.folio) + (r.reqFolio ? '<br><span class="hint" style="margin:0">' + esc(r.reqFolio) + '</span>' : '') + '</td>'; } },
+    fecha: { l: 'Fecha', td: function (r) { return '<td style="white-space:nowrap">' + O.fmtDate(r.fecha) + '</td>'; } },
+    estado: { l: 'Estado', f: 'sel', v: estadoLbl, ops: function () { return O.ESTADOS.map(function (e) { return e.l; }); }, td: function (r) { return '<td>' + badge(r.estado) + '</td>'; } },
+    folioComercial: { l: 'Folio comercial', f: 'text', v: function (r) { return r.folioComercial; }, td: function (r) { return '<td class="mono">' + (r.folioComercial ? esc(r.folioComercial) : '<span class="hint" style="margin:0">—</span>') + '</td>'; } },
+    estatusInterno: { l: 'Estatus interno', f: 'sel', v: function (r) { return r.estatusInterno || 'SIN ESTATUS'; }, ops: function () { return ESTATUS_INT.concat(['SIN ESTATUS']); }, td: function (r) { return '<td>' + (ROL === 'consulta' ? eiBadge(r.estatusInterno) : eiSelect(r)) + '</td>'; } },
+    proveedor: { l: 'Proveedor', f: 'text', v: function (r) { return r.provNombre; }, td: function (r) { var flags = (vencida(r) ? '<span class="flag">VENCIDA</span>' : '') + (nuevoPend(r) ? '<span class="flag" style="color:var(--warn)">PROV. NUEVO</span>' : ''); return '<td class="wrap">' + esc(r.provNombre) + flags + '</td>'; } },
+    empresa: { l: 'Empresa', f: 'sel', v: function (r) { return r.empresa; }, ops: function () { return unicos(function (r) { return r.empresa; }); }, td: function (r) { return '<td class="wrap">' + esc(r.empresa) + '</td>'; } },
+    solicitante: { l: 'Solicita', f: 'sel', v: function (r) { return String(r.solicitante || '').trim(); }, ops: function () { return unicos(function (r) { return r.solicitante; }); }, td: function (r) { return '<td class="wrap">' + esc(r.solicitante) + '</td>'; } },
+    cc: { l: 'Centro de costos', f: 'text', v: function (r) { return r.cc; }, td: function (r) { return '<td class="wrap">' + esc(r.cc) + '</td>'; } },
+    total: { l: 'Total', cls: 'r', td: function (r) { return '<td class="r">' + money(r.total, r.moneda) + '</td>'; } },
+    pago: { l: 'Pago aprox.', td: function (r) { return '<td>' + O.fmtDate(r.fechaPagoEstimada) + '</td>'; } },
+    comentarios: { l: 'Comentarios', f: 'text', v: textoComentario, td: function (r) { return '<td class="com">' + comentarioCelda(r) + '</td>'; } },
+    pdf: { l: 'PDF', cls: 'c', td: function (r) { return '<td class="c" style="white-space:nowrap"><button type="button" class="btn ghost sm row-ver" data-f="' + esc(r.folio) + '" title="Ver el PDF sin descargarlo">👁 Ver</button> <button type="button" class="btn ghost sm row-pdf" data-f="' + esc(r.folio) + '" title="Descargar PDF con el logo de ' + esc(r.empresa) + '">⬇</button></td>'; } }
+  };
+  function colsDef() {
+    var ks = ROL === 'consulta'
+      ? ['folio', 'fecha', 'empresa', 'cc', 'folioComercial', 'solicitante', 'estado', 'estatusInterno', 'comentarios']
+      : ['folio', 'fecha', 'estado', 'folioComercial', 'estatusInterno', 'proveedor', 'solicitante', 'cc', 'total', 'pago', 'comentarios', 'pdf'];
+    return ks.map(function (k) { var c = C[k]; c.k = k; return c; });
+  }
+  var colF = {}, headMode = '';
+  function ensureHead() {
+    if (headMode === ROL) return; headMode = ROL; colF = {};
+    var cols = colsDef();
+    $('tbl-h').innerHTML = '<tr>' + cols.map(function (c) { return '<th' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + c.l + '</th>'; }).join('') + '</tr>' +
+      '<tr class="colf">' + cols.map(function (c) { return '<th>' + (c.f === 'text' ? '<input type="search" data-k="' + c.k + '" placeholder="Filtrar…" aria-label="Filtrar ' + c.l + '">' : c.f === 'sel' ? '<select data-k="' + c.k + '" aria-label="Filtrar ' + c.l + '"><option value="">Todos</option></select>' : '') + '</th>'; }).join('') + '</tr>';
+    Array.prototype.forEach.call($('tbl-h').querySelectorAll('[data-k]'), function (el) { el.addEventListener('input', function () { colF[el.dataset.k] = el.value; render(); }); });
+  }
+  function llenarSelCols() {
+    colsDef().forEach(function (c) {
+      if (c.f !== 'sel') return;
+      var el = $('tbl-h').querySelector('select[data-k="' + c.k + '"]'); if (!el) return;
+      var ops = c.ops(), firma = ops.join('|'); if (el.dataset.firma === firma) return;
+      var cur = el.value; el.dataset.firma = firma;
+      el.innerHTML = '<option value="">Todos</option>' + ops.map(function (o) { return '<option' + (o === cur ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('');
+    });
+  }
+  function pasaColF(r) {
+    var cols = colsDef();
+    for (var i = 0; i < cols.length; i++) {
+      var c = cols[i], f = colF[c.k]; if (!f || !c.f) continue;
+      var v = String(c.v(r) || '');
+      if (c.f === 'sel' ? v !== f : v.toLowerCase().indexOf(f.trim().toLowerCase()) < 0) return false;
+    }
+    return true;
+  }
+  function guardarInterno(folio, campos) {
+    busy(true, 'Guardando…');
+    return post({ accion: 'actualizar', folio: folio, campos: campos, usuario: USER || 'Panel' }).then(function (d) {
+      if (!d.ok) throw new Error(d.error); toast('Guardado · ' + folio); return load();
+    }).catch(function (x) { toast('No se guardó: ' + (x.message || x)); render(); }).then(function () { busy(false); });
   }
   // Último comentario de la orden (del panel o del autorizador) para la columna Comentarios.
   function comentarioCelda(r) {
@@ -374,7 +447,7 @@
     busy(true, 'Generando PDF…');
     O.buildPdf(r, { clabeCompleta: true }).then(function (doc) {
       if (pvUrl) URL.revokeObjectURL(pvUrl);
-      pvDoc = doc; pvFolio = r.folio; pvUrl = URL.createObjectURL(doc.output('blob'));
+      pvDoc = doc; pvFolio = r.folio; pvBlobUrl = null; pvUrl = URL.createObjectURL(doc.output('blob'));
       $('pv-title').textContent = r.folio + ' · ' + (r.provNombre || '');
       $('pv-frame').src = pvUrl; $('pv-open').href = pvUrl;
       $('pdf-modal').hidden = false;
@@ -384,7 +457,7 @@
   $('pv-close').onclick = cerrarVisor;
   $('pdf-modal').addEventListener('click', function (e) { if (e.target === this) cerrarVisor(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('pdf-modal').hidden) cerrarVisor(); });
-  $('pv-dl').onclick = function () { if (pvDoc) pvDoc.save(pvFolio + '_FO-GF-02.pdf'); };
+  $('pv-dl').onclick = function () { if (pvDoc) return pvDoc.save(pvFolio + '_FO-GF-02.pdf'); if (pvBlobUrl) { var a = document.createElement('a'); a.href = pvBlobUrl; a.download = pvBlobName; document.body.appendChild(a); a.click(); a.remove(); } };
   function descargarPdf(r) {
     if (!r) return;
     busy(true, 'Generando PDF…');
@@ -396,6 +469,21 @@
     var l = (r.adjuntos || []).map(function (a) { return { nombre: a.nombre, tipo: a.tipo || 'ARCHIVO', url: a.url }; });
     if (r.pdfUrl) l.push({ nombre: r.folio + '_FO-GF-02.pdf', tipo: 'PDF', url: r.pdfUrl });
     return l.filter(function (d) { return idre.test(String(d.url || '')); });
+  }
+  function puedeVer(n) { return /\.(pdf|png|jpe?g|gif|webp|bmp)$/i.test(String(n || '')); }
+  // Vista previa de un documento (factura, cotización, carátula…) dentro del panel, sin descargarlo
+  var pvBlobUrl = null, pvBlobName = '';
+  function verDoc(r, i) {
+    busy(true, 'Abriendo documento…');
+    post({ accion: 'descargar', folio: r.folio, doc: i }).then(function (d) {
+      if (!d || !d.ok) throw new Error(d && d.error || 'Sin respuesta');
+      var bin = atob(d.data), bytes = new Uint8Array(bin.length); for (var k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      if (pvUrl) URL.revokeObjectURL(pvUrl);
+      pvUrl = URL.createObjectURL(new Blob([bytes], { type: d.mime || 'application/octet-stream' }));
+      pvDoc = null; pvBlobUrl = pvUrl; pvBlobName = d.nombre || 'documento';
+      $('pv-title').textContent = r.folio + ' · ' + String(d.nombre || '').replace(/^(FACTURA|COTIZACION|CARATULA|CSF|CFDI)_/, '');
+      $('pv-frame').src = pvUrl; $('pv-open').href = pvUrl; $('pdf-modal').hidden = false;
+    }).catch(function (x) { toast('No se pudo abrir: ' + (x.message || x)); }).then(function () { busy(false); });
   }
   function descargarDoc(r, doc) {
     busy(true, doc === 'zip' ? 'Preparando ZIP con todos los documentos…' : 'Descargando documento…');
@@ -488,6 +576,7 @@
     var kf = KPIS.filter(function (k) { return k.id === kpiFilter; })[0];
     return all.filter(function (r) {
       if (kf && !kf.f(r)) return false;
+      if (!pasaColF(r)) return false;
       if (est && r.estado !== est) return false;
       if (emp && r.empresa !== emp) return false;
       var ccf = $('f-cc').value; if (ccf && r.cc !== ccf) return false;
@@ -497,7 +586,7 @@
       if (al === 'sinclabe' && !sinClabe(r)) return false;
       var fc = $('f-com').value.trim().toLowerCase();
       if (fc) { var tc = textoComentario(r).toLowerCase(); if (fc === 'con comentario' ? !tc : fc === 'sin comentario' ? tc : tc.indexOf(fc) < 0) return false; }
-      if (q) { var hay = [textoComentario(r), r.folio, r.reqFolio, r.provNombre, r.provRfc, r.provNum, r.solicitante, r.autoriza, r.cc, r.facturaRef].concat((r.items || []).map(function (i) { return i.descripcion; })).join(' ').toLowerCase(); if (hay.indexOf(q) < 0) return false; }
+      if (q) { var hay = [textoComentario(r), r.folioComercial, r.estatusInterno, r.folio, r.reqFolio, r.provNombre, r.provRfc, r.provNum, r.solicitante, r.autoriza, r.cc, r.facturaRef].concat((r.items || []).map(function (i) { return i.descripcion; })).join(' ').toLowerCase(); if (hay.indexOf(q) < 0) return false; }
       return true;
     });
   }
@@ -529,7 +618,7 @@
     var kv = function (arr) { return '<div class="kv">' + arr.map(function (x) { return '<div><span class="k">' + x[0] + '</span><span class="v">' + (x[2] ? x[1] : esc(x[1] || '—')) + '</span></div>'; }).join('') + '</div>'; };
     var docs = docsDe(r);
     var docsHtml = '<div class="card"><p class="section-title" style="font-size:16px">Documentos (' + docs.length + ')</p>' +
-      (docs.length ? '<div class="docs">' + docs.map(function (d, i) { return '<div class="doc"><span class="dt">' + esc(DOC_LABEL[d.tipo] || d.tipo) + '</span><span class="dn">' + esc(String(d.nombre).replace(/^(FACTURA|COTIZACION|CARATULA|CSF|CFDI)_/, '')) + '</span><button class="btn ghost sm doc-dl" type="button" data-i="' + i + '">⬇ Descargar</button></div>'; }).join('') + '</div>' +
+      (docs.length ? '<div class="docs">' + docs.map(function (d, i) { return '<div class="doc"><span class="dt">' + esc(DOC_LABEL[d.tipo] || d.tipo) + '</span><span class="dn">' + esc(String(d.nombre).replace(/^(FACTURA|COTIZACION|CARATULA|CSF|CFDI)_/, '')) + '</span>' + (puedeVer(d.nombre) ? '<button class="btn ghost sm doc-ver" type="button" data-i="' + i + '">👁 Ver</button>' : '') + '<button class="btn ghost sm doc-dl" type="button" data-i="' + i + '">⬇ Descargar</button></div>'; }).join('') + '</div>' +
         (docs.length > 1 ? '<p style="margin:10px 0 0"><button class="btn sm" id="doc-zip" type="button">⬇ Descargar todos (ZIP)</button></p>' : '')
         : '<p class="hint" style="margin:0">Esta orden no tiene documentos adjuntos.</p>') + '</div>';
     var L = [['Importe', t.bruto]]; if (t.amort) L.push(['Amort. anticipo', -t.amort]); if (t.fondo) L.push(['Fondo de garantía', -t.fondo]); if (t.otras) L.push(['Otras retenciones', -t.otras]);
@@ -546,7 +635,11 @@
         (['autorizada', 'enviada'].indexOf(r.estado) >= 0 ? '<button class="btn ok sm" id="a-send" type="button">✉ ' + (r.estado === 'enviada' ? 'Reenviar' : 'Enviar') + ' al proveedor</button>' : '') +
         (r.estado === 'por_autorizar' ? '<button class="btn ghost sm" id="a-remind" type="button">Recordar a ' + esc(r.autoriza) + '</button>' : '') +
         (r.carpetaUrl ? '<a class="btn ghost sm" target="_blank" rel="noopener" href="' + esc(r.carpetaUrl) + '">Carpeta Drive</a>' : '') +
-      '</div></div>' + docsHtml +
+      '</div></div>' +
+      '<div class="card"><p class="section-title" style="font-size:16px">Control interno</p><div class="row3">' +
+        '<div class="field"><label for="i-fcom">Folio comercial</label><input type="text" id="i-fcom" maxlength="40" placeholder="Ej. OC-904" value="' + esc(r.folioComercial) + '"></div>' +
+        '<div class="field"><label for="i-est">Estatus interno</label><select id="i-est"><option value="">— Sin estatus</option>' + ESTATUS_INT.map(function (e) { return '<option' + (e === r.estatusInterno ? ' selected' : '') + '>' + e + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field" style="align-self:end"><button class="btn sm" id="i-save" type="button">Guardar</button></div></div></div>' + docsHtml +
       '<div class="card"><p class="section-title" style="font-size:16px">Orden</p>' + kv([
         ['Fecha', O.fmtDate(r.fecha)], ['Tipo', r.tipoOC], ['Requisición', r.reqFolio || 'N/A'],
         ['Solicita', r.solicitante + ' · ' + r.correoSolicitante], ['Autoriza', r.autoriza + ' · ' + r.correoAutoriza], ['Autorizó', r.autorizadoPor ? r.autorizadoPor + ' · ' + r.fechaAutorizacion : '—'],
@@ -561,8 +654,8 @@
       '<div class="card"><p class="section-title" style="font-size:16px">Partidas</p><div class="tbl"><table><tr><th>Cant.</th><th>Descripción</th><th>Insumo</th><th>Obra</th><th>Frente</th><th>IVA</th><th class="r">P.U.</th><th class="r">Subtotal</th></tr>' +
         (r.items || []).map(function (it) { return '<tr><td>' + esc(it.cantidad) + ' ' + esc(it.unidad) + '</td><td class="wrap">' + esc(it.descripcion) + '</td><td class="wrap">' + esc(it.partida) + '</td><td class="wrap">' + esc(it.obra) + '</td><td class="wrap">' + esc(it.frente || r.frente || '') + '</td><td>' + (it.tasaIva === 'EXENTO' ? 'Exento' : O.num(it.tasaIva) * 100 + '%') + '</td><td class="r">' + money(it.precioUnitario, mon) + '</td><td class="r">' + money(O.num(it.cantidad) * O.num(it.precioUnitario), mon) + '</td></tr>'; }).join('') +
         '</table></div><div class="totals" style="margin-top:12px"><p class="hint">' + (r.observaciones ? '<b>Observaciones:</b> ' + esc(r.observaciones) : '') + '</p><div><div class="tot-box">' + tot + '</div><p class="letra"><b>' + esc(O.letras(t.total, mon)) + '</b></p></div></div></div>' +
-      '<div class="card"><p class="section-title" style="font-size:16px">Seguimiento de compra y pago</p><p class="hint" style="margin:-2px 0 12px">Para aceptar, rechazar o dejar pendiente usa los botones de abajo.</p>' +
-        '<div class="row2"><div class="field"><label for="e-estado">Estado</label><select id="e-estado">' + O.ESTADOS.map(function (e) { return '<option value="' + e.id + '"' + (e.id === r.estado ? ' selected' : '') + '>' + e.l + '</option>'; }).join('') + '</select></div>' +
+      '<div class="card"><p class="section-title" style="font-size:16px">Seguimiento de compra y pago</p><p class="hint" style="margin:-2px 0 12px">Para aceptar o rechazar usa los botones de abajo.</p>' +
+        '<div class="row2"><div class="field"><label for="e-estado">Estado</label><select id="e-estado">' + O.ESTADOS.filter(function (e) { return e.id !== 'por_autorizar' || r.estado === 'por_autorizar'; }).map(function (e) { return '<option value="' + e.id + '"' + (e.id === r.estado ? ' selected' : '') + '>' + e.l + '</option>'; }).join('') + '</select></div>' +
         '<div class="field"><label for="e-com">Comentario <span class="opt">(se envía al solicitante)</span></label><input type="text" id="e-com" value="' + esc(r.comentarioAdmin) + '"></div></div>' +
         '<div class="row3"><div class="field"><label for="e-fact">Factura (serie-folio / UUID)</label><input type="text" id="e-fact" value="' + esc(r.facturaRef) + '"></div>' +
         '<div class="field"><label for="e-fpago">Fecha de pago</label><input type="date" id="e-fpago" value="' + esc(String(r.fechaPago || '').slice(0, 10)) + '"></div>' +
@@ -573,6 +666,8 @@
     $('a-pdf').onclick = function () { descargarPdf(r); };
     $('a-ver').onclick = function () { verPdf(r); };
     Array.prototype.forEach.call($('d-body').querySelectorAll('.doc-dl'), function (b) { b.onclick = function () { descargarDoc(r, +b.dataset.i); }; });
+    Array.prototype.forEach.call($('d-body').querySelectorAll('.doc-ver'), function (b) { b.onclick = function () { verDoc(r, +b.dataset.i); }; });
+    $('i-save').onclick = function () { guardarInterno(r.folio, { folioComercial: $('i-fcom').value.trim(), estatusInterno: $('i-est').value }); };
     if ($('doc-zip')) $('doc-zip').onclick = function () { descargarDoc(r, 'zip'); };
     if ($('a-send')) $('a-send').onclick = function () { $('s-to').value = r.provCorreo || ''; $('s-msg').value = ''; $('s-err').classList.remove('show'); $('send-modal').hidden = false; $('s-to').focus(); };
     if ($('a-remind')) $('a-remind').onclick = function () { busy(true, 'Enviando recordatorio…'); post({ accion: 'reenviarAutorizacion', folio: r.folio }).then(function (d) { toast(d.ok ? 'Recordatorio enviado a ' + r.correoAutoriza : d.error); }).catch(function () { toast('Error de conexión'); }).then(function () { busy(false); }); };
@@ -589,7 +684,6 @@
     $('d-com').value = '';
     $('d-com').placeholder = avanzada ? 'La orden ya está ' + (O.ESTADO_LABEL[r.estado] || '').toLowerCase() + '; cambiarla aquí la regresa a decisión' : 'Comentario para el solicitante (obligatorio si rechazas)';
     $('d-ok').classList.toggle('is-on', r.estado === 'autorizada');
-    $('d-pend').classList.toggle('is-on', r.estado === 'por_autorizar');
     $('d-no').classList.toggle('is-on', r.estado === 'rechazada');
     var autorizadaYa = ['autorizada', 'enviada', 'recibida', 'facturada', 'pagada'].indexOf(r.estado) >= 0;
     $('d-unauth').hidden = !autorizadaYa; $('d-unauth').dataset.confirm = ''; $('d-unauth').textContent = '↺ Desautorizar';
@@ -607,7 +701,6 @@
     }).catch(function (x) { toast('No se guardó: ' + (x.message || x)); }).then(function () { busy(false); });
   }
   $('d-ok').onclick = function () { decidir('autorizada'); };
-  $('d-pend').onclick = function () { decidir('por_autorizar'); };
   $('d-no').onclick = function () { decidir('rechazada'); };
   $('d-unauth').onclick = function () {
     var r = current; if (!r) return;
@@ -620,7 +713,7 @@
     busy(true, 'Desautorizando…');
     post({ accion: 'actualizar', folio: r.folio, campos: { estado: 'por_autorizar', comentarioAdmin: 'DESAUTORIZADA (antes ' + O.ESTADO_LABEL[r.estado] + '): ' + com }, usuario: USER || 'Panel' }).then(function (d) {
       if (!d.ok) throw new Error(d.error);
-      toast('Desautorizada · regresó a Pendiente y se avisó a ' + r.solicitante); return load();
+      toast('Desautorizada · regresó a Por autorizar y se avisó a ' + r.solicitante); return load();
     }).catch(function (x) { toast('No se guardó: ' + (x.message || x)); }).then(function () { busy(false); $('d-unauth').dataset.confirm = ''; $('d-unauth').textContent = '↺ Desautorizar'; });
   };
   function closeDetail() { $('drawer').hidden = $('drawer-bg').hidden = true; current = null; }
@@ -944,7 +1037,7 @@
     var rows = filtered(); if (!rows.length) { toast('No hay órdenes para exportar'); return; }
     busy(true, 'Generando Excel…');
     (window.XLSX ? Promise.resolve() : new Promise(function (res, rej) { var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); })).then(function () {
-      var A = rows.map(function (r) { return { Folio: r.folio, Fecha: O.fmtDate(r.fecha), Estado: O.ESTADO_LABEL[r.estado] || r.estado, Requisicion: r.reqFolio, Empresa: r.empresa, 'Centro de costos': r.cc, Solicita: r.solicitante, Autoriza: r.autoriza, 'Autorizó': r.autorizadoPor, 'No. proveedor': r.provNum, Proveedor: r.provNombre, RFC: r.provRfc, Banco: r.provBanco, CLABE: String(r.provClabe || ''), 'Días crédito': +r.diasCredito || 0, 'Pago aprox.': O.fmtDate(r.fechaPagoEstimada), Moneda: r.moneda, Subtotal: O.num(r.subtotal), IVA: O.num(r.iva), 'Ret. ISR': O.num(r.retIsr), 'Ret. IVA': O.num(r.retIva), Total: O.num(r.total), 'Total MXN': O.num(r.totalMXN), Factura: r.facturaRef, 'Fecha pago': O.fmtDate(r.fechaPago) }; });
+      var A = rows.map(function (r) { return { Folio: r.folio, Fecha: O.fmtDate(r.fecha), Estado: O.ESTADO_LABEL[r.estado] || r.estado, 'Folio comercial': r.folioComercial || '', 'Estatus interno': r.estatusInterno || '', Requisicion: r.reqFolio, Empresa: r.empresa, 'Centro de costos': r.cc, Solicita: r.solicitante, Autoriza: r.autoriza, 'Autorizó': r.autorizadoPor, 'No. proveedor': r.provNum, Proveedor: r.provNombre, RFC: r.provRfc, Banco: r.provBanco, CLABE: String(r.provClabe || ''), 'Días crédito': +r.diasCredito || 0, 'Pago aprox.': O.fmtDate(r.fechaPagoEstimada), Moneda: r.moneda, Subtotal: O.num(r.subtotal), IVA: O.num(r.iva), 'Ret. ISR': O.num(r.retIsr), 'Ret. IVA': O.num(r.retIva), Total: O.num(r.total), 'Total MXN': O.num(r.totalMXN), Factura: r.facturaRef, 'Fecha pago': O.fmtDate(r.fechaPago) }; });
       var B = []; rows.forEach(function (r) { (r.items || []).forEach(function (it, i) { B.push({ Folio: r.folio, Partida: i + 1, Obra: it.obra, Frente: it.frente || r.frente || '', Insumo: it.partida, Cantidad: O.num(it.cantidad), Unidad: it.unidad, 'Descripción': it.descripcion, 'P.U.': O.num(it.precioUnitario), IVA: it.tasaIva, Subtotal: O.r2(O.num(it.cantidad) * O.num(it.precioUnitario)), Proveedor: r.provNombre, Estado: O.ESTADO_LABEL[r.estado] }); }); });
       var wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(A), 'Ordenes');
