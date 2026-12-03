@@ -327,7 +327,7 @@
       doc.setFontSize(6.8); doc.setTextColor(SOFT[0], SOFT[1], SOFT[2]);
       var ley = doc.splitTextToSize(LEYENDA, W - 2 * M); doc.text(ley, M, y); y += ley.length * 8 + 34;
 
-      if (y > H - 70) { doc.addPage(); y = M + 40; }
+      if (y > H - 150) { doc.addPage(); y = M + 40; }
       var colW = (W - 2 * M) / 3;
       var firmas = [['PROVEEDOR', oc.provNombre || ''], ['ELABORÓ', oc.solicitante || ''], ['AUTORIZÓ', oc.autoriza || '']];
       firmas.forEach(function (f, i) {
@@ -343,6 +343,15 @@
         doc.setFontSize(6.6); doc.setTextColor(63, 125, 58);
         doc.text(doc.splitTextToSize('Autorizada electrónicamente el ' + fmtDate(oc.fechaAutorizacion) + ' por ' + oc.autorizadoPor, colW - 16), M + 2 * colW + colW / 2, y + 40, { align: 'center' });
       }
+      // firma fija al centro, debajo de las tres: comprador autorizado
+      (function () {
+        var w = colW - 24, x = (W - w) / 2, yc = y + 72;
+        doc.setDrawColor(TEAL[0], TEAL[1], TEAL[2]); doc.setLineWidth(0.6); doc.line(x, yc, x + w, yc);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(7.4); doc.setTextColor(INK[0], INK[1], INK[2]);
+        doc.text(['RAMÓN ERNESTO', 'ZÚÑIGA ANGULO'], W / 2, yc + 10, { align: 'center' });
+        doc.setFont('helvetica', 'normal'); doc.setTextColor(SOFT[0], SOFT[1], SOFT[2]);
+        doc.text('COMPRADOR AUTORIZADO', W / 2, yc + 29, { align: 'center' });
+      })();
 
       // marca de agua por estado
       var wm = { por_autorizar: 'PENDIENTE DE AUTORIZACIÓN', rechazada: 'RECHAZADA', cancelada: 'CANCELADA' }[oc.estado || 'por_autorizar'];

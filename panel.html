@@ -392,11 +392,12 @@
     total: { l: 'Total', cls: 'r', td: function (r) { return '<td class="r">' + money(r.total, r.moneda) + '</td>'; } },
     pago: { l: 'Pago aprox.', td: function (r) { return '<td>' + O.fmtDate(r.fechaPagoEstimada) + '</td>'; } },
     comentarios: { l: 'Comentarios', f: 'text', v: textoComentario, td: function (r) { return '<td class="com">' + comentarioCelda(r) + '</td>'; } },
+    verc: { l: 'PDF', cls: 'c', td: function (r) { return '<td class="c">' + (r.estado === 'autorizada' || r.estado === 'pagada' ? '<button type="button" class="btn ghost sm row-ver" data-f="' + esc(r.folio) + '" title="Ver el PDF de la orden autorizada">👁 Ver</button>' : '<span class="hint" style="margin:0">—</span>') + '</td>'; } },
     pdf: { l: 'PDF', cls: 'c', td: function (r) { return '<td class="c" style="white-space:nowrap"><button type="button" class="btn ghost sm row-ver" data-f="' + esc(r.folio) + '" title="Ver el PDF sin descargarlo">👁 Ver</button> <button type="button" class="btn ghost sm row-pdf" data-f="' + esc(r.folio) + '" title="Descargar PDF con el logo de ' + esc(r.empresa) + '">⬇</button></td>'; } }
   };
   function colsDef() {
     var ks = ROL === 'consulta'
-      ? ['folio', 'fecha', 'empresa', 'cc', 'proveedor', 'total', 'folioComercial', 'solicitante', 'estado', 'comentarios']
+      ? ['folio', 'fecha', 'empresa', 'cc', 'proveedor', 'total', 'folioComercial', 'solicitante', 'estado', 'comentarios', 'verc']
       : ['folio', 'fecha', 'estado', 'folioComercial', 'estatusInterno', 'proveedor', 'solicitante', 'cc', 'total', 'pago', 'comentarios', 'pdf'];
     return ks.map(function (k) { var c = C[k]; c.k = k; return c; });
   }
@@ -445,7 +446,10 @@
   function verPdf(r) {
     if (!r) return;
     busy(true, 'Generando PDF…');
-    O.buildPdf(r, { clabeCompleta: true }).then(function (doc) {
+    var prom = ROL === 'consulta'
+      ? api({ action: 'pdfConsulta', folio: r.folio }).then(function (d) { if (!d.ok) throw new Error(d.error || 'No disponible'); return O.buildPdf(d.item, { clabeCompleta: false }); })
+      : O.buildPdf(r, { clabeCompleta: true });
+    prom.then(function (doc) {
       if (pvUrl) URL.revokeObjectURL(pvUrl);
       pvDoc = doc; pvFolio = r.folio; pvBlobUrl = null; pvUrl = URL.createObjectURL(doc.output('blob'));
       $('pv-title').textContent = r.folio + ' · ' + (r.provNombre || '');
