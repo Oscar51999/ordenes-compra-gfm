@@ -396,7 +396,7 @@
   };
   function colsDef() {
     var ks = ROL === 'consulta'
-      ? ['folio', 'fecha', 'empresa', 'cc', 'proveedor', 'total', 'folioComercial', 'solicitante', 'estado', 'estatusInterno', 'comentarios']
+      ? ['folio', 'fecha', 'empresa', 'cc', 'proveedor', 'total', 'folioComercial', 'solicitante', 'estado', 'comentarios']
       : ['folio', 'fecha', 'estado', 'folioComercial', 'estatusInterno', 'proveedor', 'solicitante', 'cc', 'total', 'pago', 'comentarios', 'pdf'];
     return ks.map(function (k) { var c = C[k]; c.k = k; return c; });
   }
