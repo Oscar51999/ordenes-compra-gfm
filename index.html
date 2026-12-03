@@ -520,7 +520,7 @@
   function itemsData() {
     return state.items.map(function (it) {
       var q = it.q;
-      return { obra: q('.i-obra').value || $('f-cc').value, frente: q('.i-frente').value.trim() || $('f-frente').value.trim(), cantidad: r2(num(q('.i-cant').value)), unidad: q('.i-unidad').value, descripcion: q('.i-desc').value.trim(), partida: q('.i-partida').value || '', precioUnitario: num(q('.i-pu').value), tasaIva: q('.i-iva').value, servicio: q('.i-serv').value, retIsrPct: itemRet(it).isr, retIvaPct: itemRet(it).iva };
+      return { obra: q('.i-obra').value || $('f-cc').value, frente: q('.i-frente').value.trim() || $('f-frente').value.trim(), cantidad: Math.round(num(q('.i-cant').value) * 10000) / 10000, unidad: q('.i-unidad').value, descripcion: q('.i-desc').value.trim(), partida: q('.i-partida').value || '', precioUnitario: num(q('.i-pu').value), tasaIva: q('.i-iva').value, servicio: q('.i-serv').value, retIsrPct: itemRet(it).isr, retIvaPct: itemRet(it).iva };
     });
   }
   function ocData() {
