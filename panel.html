@@ -63,7 +63,7 @@
   .list .tbl thead tr.colf input, .list .tbl thead tr.colf select { width: 100%; min-width: 70px; font: inherit; font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--ink); }
   .ei { display: inline-block; font-size: 11px; font-weight: 700; border: 1px solid; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
   .ei-sel { font: inherit; font-size: 11px; font-weight: 600; padding: 4px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); width: 132px; }
-  .ei-sel.v-EN_PROCESO { color: #1D4ED8; } .ei-sel.v-COMPLETADA { color: #15803D; } .ei-sel.v-CON_DETALLES { color: #B45309; } .ei-sel.v-ALTA_DE_PROVEEDOR { color: #7C3AED; }
+  .ei-sel.v-EN_PROCESO { color: #1D4ED8; } .ei-sel.v-COMPLETADA { color: #15803D; } .ei-sel.v-CON_DETALLES { color: #B45309; } .ei-sel.v-ALTA_DE_PROVEEDOR { color: #7C3AED; } .ei-sel.v-CRÉDITO { color: #0E7490; }
   body.consulta #kpis, body.consulta .tabs, body.consulta #b-xlsx, body.consulta .only-admin, body.consulta #f-alerta { display: none !important; }
   body.consulta tr.row { cursor: default; }
   .list td.com { min-width: 110px; max-width: 220px; white-space: normal; font-size: 12px; line-height: 1.35; }
@@ -370,8 +370,8 @@
     Array.prototype.forEach.call($('tbl').querySelectorAll('.row-pdf'), function (b) { b.onclick = function (ev) { ev.stopPropagation(); descargarPdf(all.filter(function (x) { return x.folio === b.dataset.f; })[0]); }; });
   }
   // ---------- columnas de la lista y filtros por columna ----------
-  var ESTATUS_INT = ['EN PROCESO', 'COMPLETADA', 'CON DETALLES', 'ALTA DE PROVEEDOR'];
-  var EI_COLOR = { 'EN PROCESO': '#1D4ED8', 'COMPLETADA': '#15803D', 'CON DETALLES': '#B45309', 'ALTA DE PROVEEDOR': '#7C3AED' };
+  var ESTATUS_INT = ['EN PROCESO', 'COMPLETADA', 'CON DETALLES', 'ALTA DE PROVEEDOR', 'CRÉDITO'];
+  var EI_COLOR = { 'EN PROCESO': '#1D4ED8', 'COMPLETADA': '#15803D', 'CON DETALLES': '#B45309', 'ALTA DE PROVEEDOR': '#7C3AED', 'CRÉDITO': '#0E7490' };
   function eiBadge(v) { return v ? '<span class="ei" style="color:' + (EI_COLOR[v] || '#555') + '">' + esc(v) + '</span>' : '<span class="hint" style="margin:0">—</span>'; }
   function eiSelect(r) {
     var v = r.estatusInterno || '';
