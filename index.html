@@ -291,6 +291,18 @@
   }
   $('f-empresa').addEventListener('change', fillCc);
   fillCc();
+  // Insumos agregados desde el panel de Compras (pestaña Insumos); también los usa Comprobaciones
+  if (APPS_SCRIPT_URL) {
+    fetch(APPS_SCRIPT_URL + '?action=insumosExtra').then(function (r) { return r.json(); }).then(function (d) {
+      var ex = (d && d.ok && d.items) || [], n = 0, cl = function (v) { return String(v).split(' - ')[0].trim().toUpperCase(); };
+      ex.forEach(function (x) {
+        if (CAT.insumos.some(function (g) { return g.i.some(function (v) { return cl(v) === cl(x.i); }); })) return;
+        var g = CAT.insumos.filter(function (y) { return y.g === x.g; })[0]; if (!g) { g = { g: x.g, i: [] }; CAT.insumos.push(g); }
+        g.i.push(x.i); g.i.sort(function (a, b) { return a.localeCompare(b, 'es', { numeric: true }); }); n++;
+      });
+      if (n && typeof refreshItemSelects === 'function') refreshItemSelects();
+    }).catch(function () {});
+  }
   // CC agregados desde el panel de Compras y desde el panel de Comprobaciones (alta o layout)
   var COMP_API = 'https://script.google.com/macros/s/AKfycbxExFJ6u-Hiwju3MHSQTFSa8byRRdY3WudzzJ2gsDdbs3q0iQ8xb92-R-WIueEf6s0dZQ/exec';
   if (APPS_SCRIPT_URL) {

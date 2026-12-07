@@ -146,6 +146,7 @@
       <button type="button" class="tab on" data-v="ord" role="tab">Órdenes de compra</button>
       <button type="button" class="tab" data-v="prov" role="tab">Proveedores</button>
       <button type="button" class="tab" data-v="cc" role="tab">Centros de costo</button>
+      <button type="button" class="tab" data-v="ins" role="tab">Insumos</button>
     </div>
     <section id="v-ord">
     <div class="kpis" id="kpis"></div>
@@ -198,6 +199,22 @@
     <div class="field" style="margin-bottom:8px"><label for="cc-q">Centros de costo de la empresa</label><input type="search" id="cc-q" placeholder="Buscar por clave o nombre"></div>
     <p class="hint" id="cc-count" style="margin:0 0 6px"></p>
     <div class="tbl" style="max-height:340px;overflow-y:auto"><table><thead><tr><th>Centro de costos</th><th></th></tr></thead><tbody id="cc-list"></tbody></table></div>
+      </div>
+    </section>
+    <section id="v-ins" hidden>
+      <div class="card wide" style="max-width:860px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 class="section-title" style="margin:0">Insumos</h2></div>
+    <p class="section-hint" style="margin-top:6px">Agrega un insumo al catálogo. Aparece en el formulario de <b>Órdenes de Compra</b> y en el de <b>Comprobaciones</b>.</p>
+    <div class="row3">
+      <div class="field"><label for="ins-f-g">Clasificación</label><select id="ins-f-g"></select></div>
+      <div class="field"><label for="ins-f-clave">Clave</label><input type="text" id="ins-f-clave" class="mono" maxlength="15" placeholder="1030010"></div>
+      <div class="field"><label for="ins-f-nom">Nombre del insumo</label><input type="text" id="ins-f-nom" maxlength="120"></div>
+    </div>
+    <p class="error-msg" id="ins-err"></p>
+    <div class="acts" style="margin-bottom:16px"><button class="btn" id="ins-save" type="button">Guardar insumo</button></div>
+    <div class="field" style="margin-bottom:8px"><label for="ins-q">Catálogo de insumos</label><input type="search" id="ins-q" placeholder="Buscar por clave, nombre o clasificación"></div>
+    <p class="hint" id="ins-count" style="margin:0 0 6px"></p>
+    <div class="tbl" style="max-height:380px;overflow-y:auto"><table><thead><tr><th>Insumo</th><th>Clasificación</th><th></th></tr></thead><tbody id="ins-list"></tbody></table></div>
       </div>
     </section>
   </div>
@@ -895,15 +912,57 @@
       $('ccb-cancel').disabled = false; ccbPintar(); return ccLoad();
     });
   };
+  // ---------- insumos (catálogo compartido con Comprobaciones) ----------
+  var insExtra = [];
+  function insClave(c) { return String(c).split(' - ')[0].trim().toUpperCase(); }
+  function insNorm(t) { return String(t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function insErr(m) { $('ins-err').textContent = m || ''; $('ins-err').classList.toggle('show', !!m); }
+  $('ins-f-g').innerHTML = '<option value="">Selecciona…</option>' + O.CAT.insumos.map(function (g) { return '<option>' + esc(g.g) + '</option>'; }).join('');
+  function insBase() { var out = []; O.CAT.insumos.forEach(function (g) { g.i.forEach(function (i) { out.push({ g: g.g, i: i }); }); }); return out; }
+  function insLoad() {
+    $('ins-list').innerHTML = '<tr><td colspan="3">Cargando…</td></tr>';
+    return api({ action: 'insumosExtra' }).then(function (d) { if (!d || !d.ok) throw 0; insExtra = d.items || []; insRender(); })
+      .catch(function () { $('ins-list').innerHTML = '<tr><td colspan="3">No se pudo cargar el catálogo de insumos.</td></tr>'; });
+  }
+  function insRender() {
+    var base = insBase(), q = insNorm($('ins-q').value.trim());
+    var ex = insExtra.filter(function (x) { return !base.some(function (b) { return insClave(b.i) === insClave(x.i); }); });
+    var rows = base.concat(ex.map(function (x) { return { g: x.g, i: x.i, nuevo: true }; }))
+      .filter(function (x) { return !q || q.split(/\s+/).every(function (w) { return insNorm(x.i + ' ' + x.g).indexOf(w) >= 0; }); })
+      .sort(function (a, b) { return (b.nuevo ? 1 : 0) - (a.nuevo ? 1 : 0) || a.i.localeCompare(b.i, 'es', { numeric: true }); });
+    $('ins-count').textContent = rows.length + ' insumo' + (rows.length === 1 ? '' : 's') + (ex.length ? ' · ' + ex.length + ' agregado' + (ex.length === 1 ? '' : 's') + ' aquí' : '');
+    var MAX = 300, vis = rows.slice(0, MAX);
+    $('ins-list').innerHTML = vis.length ? vis.map(function (x, k) { return '<tr><td class="wrap">' + esc(x.i) + (x.nuevo ? ' <b style="color:var(--c2)">· Agregado</b>' : '') + '</td><td class="wrap">' + esc(x.g) + '</td><td style="text-align:right">' + (x.nuevo ? '<button type="button" class="btn ghost sm ins-del" data-k="' + k + '">Quitar</button>' : '') + '</td></tr>'; }).join('') + (rows.length > MAX ? '<tr><td colspan="3" class="hint">Se muestran ' + MAX + ' de ' + rows.length + '. Escribe en el buscador para encontrar el que buscas.</td></tr>' : '') : '<tr><td colspan="3">Sin resultados.</td></tr>';
+    $('ins-list').querySelectorAll('.ins-del').forEach(function (b) { b.onclick = function () {
+      var x = vis[+b.dataset.k]; if (!window.confirm('¿Quitar el insumo "' + x.i + '"? Ya no aparecerá en los formularios de Órdenes ni de Comprobaciones.')) return; b.disabled = true;
+      post({ accion: 'insDel', insumo: x.i }).then(function (d) { if (!d || !d.ok) throw 0; toast('Insumo quitado: ' + x.i); return insLoad(); })
+        .catch(function () { b.disabled = false; toast('No se pudo quitar el insumo.'); });
+    }; });
+  }
+  $('ins-q').addEventListener('input', insRender);
+  $('ins-save').onclick = function () {
+    var g = $('ins-f-g').value, clave = $('ins-f-clave').value.replace(/\s+/g, '').toUpperCase(), nom = $('ins-f-nom').value.replace(/\s+/g, ' ').trim().toUpperCase();
+    if (!g) return insErr('Selecciona la clasificación.');
+    if (!/^[A-Z0-9][A-Z0-9.\-]{0,14}$/.test(clave)) return insErr('La clave del insumo solo lleva números o letras (ej. 1030010).');
+    if (!nom) return insErr('Escribe el nombre del insumo.');
+    var ya = insBase().concat(insExtra).filter(function (x) { return insClave(x.i) === clave; })[0];
+    if (ya) return insErr('Ya existe la clave ' + clave + ': ' + ya.i + ' (' + ya.g + ').');
+    insErr(''); $('ins-save').disabled = true;
+    post({ accion: 'insSave', clasificacion: g, clave: clave, nombre: nom, usuario: USER || 'Panel' }).then(function (d) {
+      if (!d || !d.ok) return insErr((d && d.error) || 'No se pudo guardar.');
+      $('ins-f-clave').value = ''; $('ins-f-nom').value = ''; $('ins-q').value = ''; toast('Insumo agregado: ' + d.insumo + '. Ya aparece en Órdenes y Comprobaciones.'); return insLoad();
+    }).catch(function () { insErr('No se pudo conectar con el servidor.'); }).then(function () { $('ins-save').disabled = false; });
+  };
   // ---------- menú de pestañas ----------
   var vista = 'ord';
   function verVista(v) {
     vista = v;
     document.querySelectorAll('.tabs .tab').forEach(function (t) { var on = t.dataset.v === v; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
-    ['ord', 'prov', 'cc'].forEach(function (k) { $('v-' + k).hidden = k !== v; });
+    ['ord', 'prov', 'cc', 'ins'].forEach(function (k) { $('v-' + k).hidden = k !== v; });
     $('b-xlsx').hidden = v !== 'ord';
     if (v === 'prov') renderProvs();
     if (v === 'cc') { ccErr(''); ccLoad(); }
+    if (v === 'ins') { insErr(''); insLoad(); }
   }
   document.querySelectorAll('.tabs .tab').forEach(function (t) { t.addEventListener('click', function () { verVista(t.dataset.v); }); });
   function renderProvs() {
