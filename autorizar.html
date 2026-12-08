@@ -48,6 +48,7 @@
       <p class="hint" id="v-obs"></p>
       <p style="margin-top:14px"><button type="button" class="btn ghost sm" id="v-pdf">Ver PDF de la orden</button></p>
     </div>
+    <div class="card" id="v-docs-card"><h2 class="section-title">Documentos adjuntos</h2><div id="v-docs"><p class="hint" style="margin:0">Cargando…</p></div></div>
 
     <div class="card c2" id="decide">
       <h2 class="section-title">Tu decisión</h2>
@@ -91,12 +92,43 @@
     $('v-total').textContent = O.money(t.total, mon); $('v-letra').textContent = O.letras(t.total, mon);
     var kv = [['Solicita', oc.solicitante], ['Empresa', oc.empresa], ['Centro de costos', oc.cc], ['Proveedor', (oc.provNum ? '#' + oc.provNum + ' ' : '') + oc.provNombre + (oc.provNuevo === 'SI' ? ' (nuevo)' : '')], ['RFC', oc.provRfc || '—'], ['Tipo de orden', oc.tipoOC], ['Requisición', oc.reqFolio || 'N/A'], ['Crédito', +oc.diasCredito ? oc.diasCredito + ' días' : 'Contado'], ['Fecha', O.fmtDate(oc.fecha)]];
     $('v-kv').innerHTML = kv.map(function (x) { return '<div><span class="k">' + x[0] + '</span><span class="v">' + esc(x[1]) + '</span></div>'; }).join('');
-    $('v-items').innerHTML = '<tr><th>Cant.</th><th>Descripción</th><th>Obra</th><th class="r">P.U.</th><th class="r">Subtotal</th></tr>' + (oc.items || []).map(function (it) { return '<tr><td>' + esc(it.cantidad) + ' ' + esc(it.unidad) + '</td><td class="wrap">' + esc(it.descripcion) + '</td><td class="wrap">' + esc(it.obra) + '</td><td class="r">' + O.money(it.precioUnitario, mon) + '</td><td class="r">' + O.money(O.num(it.cantidad) * O.num(it.precioUnitario), mon) + '</td></tr>'; }).join('');
+    $('v-items').innerHTML = '<tr><th>Cant.</th><th>Descripción</th><th>Obra</th><th class="r">P.U.</th><th class="r">Subtotal</th></tr>' + (oc.items || []).map(function (it) { return '<tr><td>' + esc(it.cantidad) + ' ' + esc(it.unidad) + '</td><td class="wrap">' + esc(it.descripcion) + '</td><td class="wrap">' + esc(oc.cc || it.obra) + '</td><td class="r">' + O.money(it.precioUnitario, mon) + '</td><td class="r">' + O.money(O.num(it.cantidad) * O.num(it.precioUnitario), mon) + '</td></tr>'; }).join('');
     var L = [['Subtotal', t.subtotal], ['IVA', t.iva]]; if (t.retIsr) L.push(['Ret. ISR', -t.retIsr]); if (t.retIva) L.push(['Ret. IVA', -t.retIva]);
     $('v-tot').innerHTML = L.map(function (x) { return '<div class="tot-line' + (x[1] < 0 ? ' neg' : '') + '"><span>' + x[0] + '</span><span>' + (x[1] < 0 ? '-' : '') + O.money(Math.abs(x[1]), mon) + '</span></div>'; }).join('') + '<div class="tot-line grand"><span>Total</span><span>' + O.money(t.total, mon) + '</span></div>';
     $('v-obs').textContent = oc.observaciones ? 'Observaciones: ' + oc.observaciones : '';
+    renderDocs();
     $('d-nombre').value = oc.autoriza || '';
     if (!pendiente) { $('decide').hidden = true; done(oc.estado, 'Esta orden ya fue atendida' + (oc.autorizadoPor ? ' por ' + oc.autorizadoPor : '') + '.'); }
+  }
+  // Documentos que anexó quien pidió la orden (cotización, factura, carátula bancaria, constancia…)
+  var DOC_LABEL = { FACTURA: 'Factura', COTIZACION: 'Cotización', CARATULA: 'Carátula bancaria', CSF: 'Constancia fiscal', CFDI: 'CFDI', PDF: 'PDF de la orden', ARCHIVO: 'Archivo' };
+  function docsDe(r) {
+    var idre = /\/d\/([-\w]{20,})|[?&]id=([-\w]{20,})/, adj = r.adjuntos;
+    if (typeof adj === 'string') { try { adj = JSON.parse(adj); } catch (e) { adj = []; } }
+    var l = (adj || []).map(function (a) { return { nombre: a.nombre, tipo: a.tipo || 'ARCHIVO', url: a.url }; });
+    if (r.pdfUrl) l.push({ nombre: r.folio + '_FO-GF-02.pdf', tipo: 'PDF', url: r.pdfUrl });
+    return l.filter(function (d) { return idre.test(String(d.url || '')); });
+  }
+  function renderDocs() {
+    var docs = docsDe(oc).map(function (d, i) { d.i = i; return d; }).filter(function (d) { return d.tipo !== 'PDF'; });
+    if (!docs.length) { $('v-docs').innerHTML = '<p class="hint" style="margin:0">Esta orden no tiene documentos adjuntos.</p>'; return; }
+    $('v-docs').innerHTML = docs.map(function (d) {
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line,#e5ddd3)"><div><b>' + esc(DOC_LABEL[d.tipo] || d.tipo) + '</b><div class="hint" style="margin:0;word-break:break-all">' + esc(String(d.nombre).replace(/^(FACTURA|COTIZACION|CARATULA|CSF|CFDI)_/, '')) + '</div></div><button type="button" class="btn ghost sm v-doc" data-i="' + d.i + '">👁 Ver</button></div>';
+    }).join('');
+    Array.prototype.forEach.call($('v-docs').querySelectorAll('.v-doc'), function (b) { b.onclick = function () { verDoc(+b.dataset.i, b); }; });
+  }
+  function verDoc(i, btn) {
+    var w = window.open('', '_blank'); if (w) w.document.write('<title>Cargando…</title><p style="font:15px system-ui,sans-serif;padding:24px;color:#444">Cargando documento…</p>');
+    var prev = btn.textContent; btn.disabled = true; btn.textContent = 'Abriendo…';
+    fetch(APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'descargarAuth', folio: folio, t: tok, doc: i }) })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (!d || !d.ok) throw new Error((d && d.error) || 'sin respuesta');
+        var bin = atob(d.data), bytes = new Uint8Array(bin.length); for (var k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+        var url = URL.createObjectURL(new Blob([bytes], { type: d.mime || 'application/octet-stream' }));
+        if (w && /pdf|image/.test(d.mime || '')) w.location.href = url;
+        else { if (w) w.close(); var a = document.createElement('a'); a.href = url; a.download = d.nombre || 'documento'; document.body.appendChild(a); a.click(); a.remove(); }
+      }).catch(function (x) { if (w) w.close(); alert('No se pudo abrir el documento: ' + (x && x.message || x)); })
+      .then(function () { btn.disabled = false; btn.textContent = prev; });
   }
   function done(estado, txt) {
     $('decide').hidden = true; $('done').hidden = false;

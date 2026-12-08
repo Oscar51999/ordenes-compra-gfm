@@ -32,7 +32,7 @@
   .item-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
   .item-num { font-family: 'Roboto Mono', monospace; font-weight: 600; font-size: 12.5px; }
   .item-remove { font: inherit; font-size: 12px; font-weight: 600; color: var(--critical); background: transparent; border: none; cursor: pointer; padding: 4px 6px; }
-  .ig1 { display: grid; grid-template-columns: 1fr 0.8fr 1.2fr; gap: 10px; }
+  .ig1 { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 10px; }
   .ig2 { display: grid; grid-template-columns: 90px 110px 1fr; gap: 10px; }
   .ig3 { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 10px; align-items: end; }
   input.locked { background: color-mix(in srgb, var(--ink) 6%, var(--surface)); color: var(--ink-soft); cursor: not-allowed; }
@@ -466,7 +466,7 @@
     var obraDef = pre.obra || '';
     row.innerHTML =
       '<div class="item-head"><span class="item-num"></span><button type="button" class="item-remove">Quitar</button></div>' +
-      '<div class="ig1"><div class="field"><label>Obra</label><select class="i-obra">' + obraOpts() + '</select></div>' +
+      '<div class="ig1"><div class="field" style="display:none"><label>Obra</label><select class="i-obra">' + obraOpts() + '</select></div>' +
       '<div class="field"><label>Frente</label><input type="text" class="i-frente" maxlength="120" placeholder="Igual al frente general"></div>' +
       '<div class="field"><label>Insumo <a class="presu" href="http://firmemexico.sytes.net:8580/" target="_blank" rel="noopener">¿Cuentas con presupuesto? Consúltalo aquí ↗</a></label><input type="search" class="i-ins-q" placeholder="🔍 Buscar insumo por código o nombre" autocomplete="off"><select class="i-partida">' + insumoOpts() + '</select></div></div>' +
       '<div class="ig2"><div class="field"><label>Cantidad</label><input type="text" class="i-cant money" inputmode="decimal"></div>' +
@@ -532,7 +532,8 @@
   function itemsData() {
     return state.items.map(function (it) {
       var q = it.q;
-      return { obra: q('.i-obra').value || $('f-cc').value, frente: q('.i-frente').value.trim() || $('f-frente').value.trim(), cantidad: Math.round(num(q('.i-cant').value) * 10000) / 10000, unidad: q('.i-unidad').value, descripcion: q('.i-desc').value.trim(), partida: q('.i-partida').value || '', precioUnitario: num(q('.i-pu').value), tasaIva: q('.i-iva').value, servicio: q('.i-serv').value, retIsrPct: itemRet(it).isr, retIvaPct: itemRet(it).iva };
+      return { obra: $('f-cc').value, // la obra de cada partida es siempre el CC de la orden
+                frente: q('.i-frente').value.trim() || $('f-frente').value.trim(), cantidad: Math.round(num(q('.i-cant').value) * 10000) / 10000, unidad: q('.i-unidad').value, descripcion: q('.i-desc').value.trim(), partida: q('.i-partida').value || '', precioUnitario: num(q('.i-pu').value), tasaIva: q('.i-iva').value, servicio: q('.i-serv').value, retIsrPct: itemRet(it).isr, retIvaPct: itemRet(it).iva };
     });
   }
   function ocData() {
