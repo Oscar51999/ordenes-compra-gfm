@@ -33,6 +33,10 @@
   .item-num { font-family: 'Roboto Mono', monospace; font-weight: 600; font-size: 12.5px; }
   .item-remove { font: inherit; font-size: 12px; font-weight: 600; color: var(--critical); background: transparent; border: none; cursor: pointer; padding: 4px 6px; }
   .ig1 { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 10px; }
+  /* la obra por partida solo aplica cuando el CC es MCC - MULTICENTRO DE COSTOS */
+  .i-obra-f { display: none; }
+  body.mcc .i-obra-f { display: block; }
+  body.mcc .ig1 { grid-template-columns: 1fr 0.8fr 1.2fr; }
   .ig2 { display: grid; grid-template-columns: 90px 110px 1fr; gap: 10px; }
   .ig3 { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 10px; align-items: end; }
   input.locked { background: color-mix(in srgb, var(--ink) 6%, var(--surface)); color: var(--ink-soft); cursor: not-allowed; }
@@ -288,6 +292,7 @@
     $('f-cc').disabled = !$('f-empresa').value;
     if (cur && lista.indexOf(cur) >= 0) $('f-cc').value = cur;
     if (typeof refreshItemSelects === 'function') refreshItemSelects();
+    if (typeof syncMcc === 'function') syncMcc();
   }
   $('f-empresa').addEventListener('change', fillCc);
   fillCc();
@@ -466,7 +471,7 @@
     var obraDef = pre.obra || '';
     row.innerHTML =
       '<div class="item-head"><span class="item-num"></span><button type="button" class="item-remove">Quitar</button></div>' +
-      '<div class="ig1"><div class="field" style="display:none"><label>Obra</label><select class="i-obra">' + obraOpts() + '</select></div>' +
+      '<div class="ig1"><div class="field i-obra-f"><label>Obra</label><select class="i-obra">' + obraOpts() + '</select></div>' +
       '<div class="field"><label>Frente</label><input type="text" class="i-frente" maxlength="120" placeholder="Igual al frente general"></div>' +
       '<div class="field"><label>Insumo <a class="presu" href="http://firmemexico.sytes.net:8580/" target="_blank" rel="noopener">¿Cuentas con presupuesto? Consúltalo aquí ↗</a></label><input type="search" class="i-ins-q" placeholder="🔍 Buscar insumo por código o nombre" autocomplete="off"><select class="i-partida">' + insumoOpts() + '</select></div></div>' +
       '<div class="ig2"><div class="field"><label>Cantidad</label><input type="text" class="i-cant money" inputmode="decimal"></div>' +
@@ -500,7 +505,9 @@
     $('items-wrap').appendChild(row); state.items.push(it); renumber(); autoServ(it); applyRet(it); updRet();
     return it;
   }
-  function obraOpts() { return '<option value="">Misma del centro de costos</option>' + ccLista().map(function (o) { return '<option>' + esc(o) + '</option>'; }).join(''); }
+  function esMcc(v) { return /^MCC\b/i.test(String(v || '').trim()); }
+  function syncMcc() { document.body.classList.toggle('mcc', esMcc($('f-cc').value)); }
+  function obraOpts() { return '<option value="">Selecciona la obra de esta partida</option>' + ccLista().filter(function (o) { return !esMcc(o); }).map(function (o) { return '<option>' + esc(o) + '</option>'; }).join(''); }
   function normTxt(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
   function insumoOpts(filtro, keep) {
     var words = normTxt(filtro).split(/\s+/).filter(Boolean), n = 0;
@@ -527,12 +534,12 @@
   }
   function renumber() { state.items.forEach(function (it, i) { it.q('.item-num').textContent = 'Partida ' + (i + 1); it.q('.item-remove').hidden = state.items.length === 1; }); $('add-item-btn').hidden = state.items.length >= MAX_ITEMS; }
   $('add-item-btn').addEventListener('click', function () { var it = addItem(); it.q('.i-desc').focus(); });
-  $('f-cc').addEventListener('change', function () { recalc(); });
+  $('f-cc').addEventListener('change', function () { syncMcc(); recalc(); });
 
   function itemsData() {
     return state.items.map(function (it) {
       var q = it.q;
-      return { obra: $('f-cc').value, // la obra de cada partida es siempre el CC de la orden
+      return { obra: esMcc($('f-cc').value) ? q('.i-obra').value : $('f-cc').value, // la obra es el CC, salvo MCC (multicentro): cada partida elige su obra
                 frente: q('.i-frente').value.trim() || $('f-frente').value.trim(), cantidad: Math.round(num(q('.i-cant').value) * 10000) / 10000, unidad: q('.i-unidad').value, descripcion: q('.i-desc').value.trim(), partida: q('.i-partida').value || '', precioUnitario: num(q('.i-pu').value), tasaIva: q('.i-iva').value, servicio: q('.i-serv').value, retIsrPct: itemRet(it).isr, retIvaPct: itemRet(it).iva };
     });
   }
@@ -681,6 +688,7 @@
     if (oc.moneda === 'DOLARES' && oc.tipoCambio <= 1) return err('Captura el tipo de cambio.', $('f-tc'));
     for (var i = 0; i < oc.items.length; i++) {
       var it = oc.items[i], q = state.items[i].q;
+      if (esMcc(oc.cc) && (!it.obra || esMcc(it.obra))) return err('Partida ' + (i + 1) + ': con MCC (multicentro) selecciona la obra de la partida.', q('.i-obra'));
       if (!(it.cantidad > 0)) return err('Partida ' + (i + 1) + ': captura la cantidad.', q('.i-cant'));
       if (!it.descripcion) return err('Partida ' + (i + 1) + ': escribe la descripción.', q('.i-desc'));
       if (!it.partida) return err('Partida ' + (i + 1) + ': selecciona el insumo.', q('.i-partida'));
@@ -758,7 +766,7 @@
     function setv(id, v) { if ($(id) && v != null) $(id).value = v; }
     setv('f-req', oc.reqFolio && oc.reqFolio !== 'N/A' ? oc.reqFolio : '');
     setv('f-solicitante', oc.solicitante); setv('f-correo', oc.correoSolicitante); setv('f-autoriza', oc.autoriza); setv('f-correo-aut', oc.correoAutoriza);
-    if (O.EMPRESAS.some(function (e) { return e.nombre === oc.empresa; })) { $('f-empresa').value = oc.empresa; fillCc(); if (ccLista().indexOf(oc.cc) >= 0) $('f-cc').value = oc.cc; }
+    if (O.EMPRESAS.some(function (e) { return e.nombre === oc.empresa; })) { $('f-empresa').value = oc.empresa; fillCc(); if (ccLista().indexOf(oc.cc) >= 0) $('f-cc').value = oc.cc; syncMcc(); }
     setv('f-frente', oc.frente); setv('f-estim', oc.estimacion && oc.estimacion !== 'NA' ? oc.estimacion : '');
     var tr = document.querySelector('input[name="tipo"][value="' + (oc.tipoOC || 'NORMAL') + '"]'); if (tr) tr.checked = true;
     var eb = $('emite-seg').querySelector('button[data-v="' + (oc.emiteFactura === 'NO' ? 'NO' : 'SI') + '"]'); if (eb) eb.click();

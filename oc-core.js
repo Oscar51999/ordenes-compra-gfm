@@ -278,7 +278,7 @@
         var rt = [];
         if (num(it.retIsrPct)) rt.push('ISR ' + pct(it.retIsrPct)); if (num(it.retIvaPct)) rt.push('IVA ' + pct(it.retIvaPct));
         var ins = (it.partida || '') + (it.servicio && it.retIsrPct != null ? '\n' + it.servicio + (rt.length ? ' · Ret. ' + rt.join(' + ') : '') : '');
-        return [String(i + 1), (oc.cc || it.obra || '') + (it.frente ? '\nFrente: ' + it.frente : ''), String(Math.round(num(it.cantidad) * 10000) / 10000), it.unidad || '', it.descripcion || '', ins, tv === 'EXENTO' ? 'Exento' : (num(tv) * 100) + '%', money(it.precioUnitario, mon), money(num(it.cantidad) * num(it.precioUnitario), mon)];
+        return [String(i + 1), ((/^MCC\b/i.test(String(oc.cc || '').trim()) ? it.obra : oc.cc) || it.obra || '') + (it.frente ? '\nFrente: ' + it.frente : ''), String(Math.round(num(it.cantidad) * 10000) / 10000), it.unidad || '', it.descripcion || '', ins, tv === 'EXENTO' ? 'Exento' : (num(tv) * 100) + '%', money(it.precioUnitario, mon), money(num(it.cantidad) * num(it.precioUnitario), mon)];
       });
       doc.autoTable({
         startY: y, margin: { left: M, right: M }, theme: 'striped',
