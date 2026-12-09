@@ -8,7 +8,7 @@
 <link rel="icon" href="favicon.ico" type="image/x-icon">
 <link rel="apple-touch-icon" href="apple-touch.png">
 <meta name="theme-color" content="#431407">
-<link rel="stylesheet" href="oc.css?v=20261209c">
+<link rel="stylesheet" href="oc.css?v=20261209d">
 <style>
   .prov-card { border: 1px solid var(--border); border-left: 4px solid var(--sc); border-radius: 10px; padding: 14px 16px; background: var(--paper); margin-bottom: 16px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 16px; font-size: 13px; }
   @media (max-width: 640px) { .prov-card { grid-template-columns: 1fr 1fr; } }
@@ -259,7 +259,7 @@
 <div class="overlay" id="overlay" hidden><div class="box"><div class="spinner"></div><p id="overlay-text" style="margin:0">Enviando orden…</p><small style="color:var(--ink-soft)">No cierres esta página.</small></div></div>
 <footer>Grupo Firme · Departamento de TI</footer>
 
-<script src="oc-core.js?v=20261209c"></script>
+<script src="oc-core.js?v=20261209d"></script>
 <script>
 (function () {
   'use strict';
@@ -478,7 +478,7 @@
       '<div class="ig2"><div class="field"><label>Cantidad</label><input type="text" class="i-cant money" inputmode="decimal"></div>' +
       '<div class="field"><label>Unidad</label><select class="i-unidad">' + CAT.unidades.map(function (u) { return '<option>' + u + '</option>'; }).join('') + '</select></div>' +
       '<div class="field f-desc-wrap"><label>Descripción</label><input type="text" class="i-desc" placeholder="Ej. Concreto f\'c=350 kg/cm² TMA 20 mm"></div></div>' +
-      '<div class="ig3"><div class="field"><label>Precio unitario (sin IVA)</label><input type="text" class="i-pu money" inputmode="decimal" placeholder="0.00"></div>' +
+      '<div class="ig3"><div class="field"><label title="Acepta hasta 6 decimales para cuadrar con la cotización">Precio unitario (sin IVA)</label><input type="text" class="i-pu money" inputmode="decimal" placeholder="0.00" title="Acepta hasta 6 decimales (ej. 29.493411) para que el importe cuadre con la cotización"></div>' +
       '<div class="field"><label>IVA</label><select class="i-iva">' + CAT.tasasIva.map(function (t) { return '<option value="' + t.v + '">' + t.l + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label>Subtotal</label><div class="line-sub i-sub">$0.00</div></div><div></div></div>' +
       '<div class="ig4"><div class="field"><label>Tipo (para retención)</label><select class="i-serv">' + CAT.servicios.map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select></div>' +
@@ -493,7 +493,7 @@
     if (pre.unidad) { var u = String(pre.unidad).toUpperCase(); if (CAT.unidades.indexOf(u) < 0) { var o = document.createElement('option'); o.textContent = u; q('.i-unidad').appendChild(o); } q('.i-unidad').value = u; }
     if (pre.descripcion) q('.i-desc').value = pre.descripcion;
     if (pre.partida) q('.i-partida').value = pre.partida;
-    if (pre.precioUnitario) q('.i-pu').value = r2(num(pre.precioUnitario)).toFixed(2);
+    if (pre.precioUnitario) q('.i-pu').value = fmtPU(num(pre.precioUnitario));
     row.querySelectorAll('input,select').forEach(function (x) { x.addEventListener('input', recalc); x.addEventListener('change', recalc); });
     q('.i-partida').addEventListener('change', function () { autoServ(it); applyRet(it); updRet(); });
     q('.i-ins-q').addEventListener('input', function () { filtrarInsumo(it); });
@@ -501,13 +501,15 @@
     q('.i-desc').addEventListener('change', function () { autoServ(it); applyRet(it); updRet(); });
     q('.i-serv').addEventListener('change', function () { it.servManual = true; it.rateManual = false; applyRet(it); updRet(); });
     ['.i-risr', '.i-riva'].forEach(function (c) { q(c).addEventListener('input', function () { this.value = this.value.replace(/[^0-9.]/g, ''); it.rateManual = true; chkRet(); recalc(); }); });
-    q('.i-pu').addEventListener('blur', function () { if (this.value.trim()) this.value = r2(num(this.value)).toFixed(2); });
+    q('.i-pu').addEventListener('blur', function () { if (this.value.trim()) this.value = fmtPU(num(this.value)); });
     q('.item-remove').addEventListener('click', function () { if (state.items.length === 1) return; row.remove(); state.items = state.items.filter(function (x) { return x !== it; }); renumber(); updRet(); });
     $('items-wrap').appendChild(row); state.items.push(it); renumber(); autoServ(it); applyRet(it); updRet();
     return it;
   }
   function esMcc(v) { return /^MCC\b/i.test(String(v || '').trim()); }
   function syncMcc() { document.body.classList.toggle('mcc', esMcc($('f-cc').value)); }
+  // P.U. con hasta 6 decimales (las cotizaciones suelen calcular con el precio sin redondear); se muestran al menos 2.
+  function fmtPU(n) { var v = Math.round(n * 1e6) / 1e6, t = v.toFixed(6).replace(/0+$/, ''); return t.split('.')[1].length < 2 ? v.toFixed(2) : t; }
   function obraOpts() { return '<option value="">Selecciona la obra de esta partida</option>' + ccLista().filter(function (o) { return !esMcc(o); }).map(function (o) { return '<option>' + esc(o) + '</option>'; }).join(''); }
   function normTxt(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
   function insumoOpts(filtro, keep) {
