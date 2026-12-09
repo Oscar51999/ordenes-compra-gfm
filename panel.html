@@ -8,7 +8,7 @@
 <title>Panel Compras</title>
 <link rel="icon" href="panel.ico" type="image/x-icon">
 <meta name="theme-color" content="#431407">
-<link rel="stylesheet" href="oc.css?v=20261209b">
+<link rel="stylesheet" href="oc.css?v=20261209c">
 <style>
   main { max-width: min(1600px, calc(100vw - 32px)); }
   .topbar-inner { max-width: min(1600px, calc(100vw - 32px)); }
@@ -213,6 +213,21 @@
     </div>
     <p class="error-msg" id="ins-err"></p>
     <div class="acts" style="margin-bottom:16px"><button class="btn" id="ins-save" type="button">Guardar insumo</button></div>
+    <div class="ccb">
+      <div class="ccb-head">
+        <div><strong>Carga masiva con Excel</strong><p class="hint" style="margin:2px 0 0">Descarga el layout, llena una fila por insumo (clasificación, clave y nombre) y súbelo. Las claves que ya existen se omiten, no se duplican.</p></div>
+        <div class="ccb-btns">
+          <button class="btn ghost sm" id="insb-layout" type="button">⬇ Descargar layout</button>
+          <label class="btn sm" id="insb-up-lbl" for="insb-file">⬆ Subir Excel</label>
+          <input type="file" id="insb-file" accept=".xlsx,.xls,.csv" hidden>
+        </div>
+      </div>
+      <div id="insb-prev" hidden>
+        <p class="hint" id="insb-sum" style="margin:10px 0 6px"></p>
+        <div class="tbl" style="max-height:300px;overflow-y:auto"><table><thead><tr><th>Fila</th><th>Clasificación</th><th>Insumo</th><th>Estado</th></tr></thead><tbody id="insb-list"></tbody></table></div>
+        <div class="acts" style="margin-top:10px"><button class="btn" id="insb-go" type="button">Cargar insumos</button><button class="btn ghost sm" id="insb-cancel" type="button">Cancelar</button></div>
+      </div>
+    </div>
     <div class="field" style="margin-bottom:8px"><label for="ins-q">Catálogo de insumos</label><input type="search" id="ins-q" placeholder="Buscar por clave, nombre o clasificación"></div>
     <p class="hint" id="ins-count" style="margin:0 0 6px"></p>
     <div class="tbl" style="max-height:380px;overflow-y:auto"><table><thead><tr><th>Insumo</th><th>Clasificación</th><th></th></tr></thead><tbody id="ins-list"></tbody></table></div>
@@ -282,7 +297,7 @@
 <div class="overlay" id="overlay" hidden><div class="box"><div class="spinner"></div><p id="overlay-text" style="margin:0">Procesando…</p></div></div>
 <div class="toast" id="toast" hidden></div>
 
-<script src="oc-core.js?v=20261209b"></script>
+<script src="oc-core.js?v=20261209c"></script>
 <div class="modal pv-modal" id="pdf-modal" hidden>
   <div class="card pv-card">
     <div class="pv-head">
@@ -953,6 +968,96 @@
       if (!d || !d.ok) return insErr((d && d.error) || 'No se pudo guardar.');
       $('ins-f-clave').value = ''; $('ins-f-nom').value = ''; $('ins-q').value = ''; toast('Insumo agregado: ' + d.insumo + '. Ya aparece en Órdenes y Comprobaciones.'); return insLoad();
     }).catch(function () { insErr('No se pudo conectar con el servidor.'); }).then(function () { $('ins-save').disabled = false; });
+  };
+  // ---------- carga masiva de insumos con Excel (omite claves existentes) ----------
+  var insbFilas = [];
+  function insGrupos() { var g = O.CAT.insumos.map(function (x) { return x.g; }); insExtra.forEach(function (x) { if (g.indexOf(x.g) < 0) g.push(x.g); }); return g; }
+  $('insb-layout').onclick = function () {
+    cargarXLSX().then(function () {
+      var wb = XLSX.utils.book_new();
+      var ws = XLSX.utils.aoa_to_sheet([['CLASIFICACION', 'CLAVE', 'NOMBRE DEL INSUMO']]);
+      ws['!cols'] = [{ wch: 30 }, { wch: 12 }, { wch: 60 }];
+      XLSX.utils.book_append_sheet(wb, ws, 'INSUMOS');
+      var wg = XLSX.utils.aoa_to_sheet([['CLASIFICACIONES VÁLIDAS (copia el nombre tal cual)']].concat(insGrupos().map(function (g) { return [g]; })));
+      wg['!cols'] = [{ wch: 45 }];
+      XLSX.utils.book_append_sheet(wb, wg, 'CLASIFICACIONES');
+      var wi = XLSX.utils.aoa_to_sheet([
+        ['CÓMO LLENAR EL LAYOUT'], [''],
+        ['1. Llena la hoja "INSUMOS": una fila por cada insumo nuevo.'],
+        ['2. CLASIFICACION: copia el nombre exacto de la hoja "CLASIFICACIONES" (ej. MATERIALES o MATERIALES NF).'],
+        ['3. CLAVE: solo números o letras, sin espacios (ej. 1030010).'],
+        ['4. NOMBRE DEL INSUMO: el nombre sin la clave (ej. CEMENTO GRIS).'],
+        ['5. Si una clave ya existe en el catálogo se omite (no se duplica).'],
+        ['6. No cambies los encabezados. Guarda el archivo y súbelo en el panel con "Subir Excel".'], [''],
+        ['Ejemplo:'], ['CLASIFICACION', 'CLAVE', 'NOMBRE DEL INSUMO'], ['MATERIALES', '1030010', 'CEMENTO GRIS']
+      ]);
+      wi['!cols'] = [{ wch: 80 }, { wch: 12 }, { wch: 30 }];
+      XLSX.utils.book_append_sheet(wb, wi, 'INSTRUCCIONES');
+      XLSX.writeFile(wb, 'Layout_Insumos.xlsx');
+    }).catch(function () { toast('No se pudo generar el layout. Revisa tu conexión.'); });
+  };
+  $('insb-file').addEventListener('change', function () {
+    var f = this.files[0]; this.value = ''; if (!f) return;
+    insErr(''); $('insb-up-lbl').textContent = 'Leyendo…';
+    Promise.all([cargarXLSX(), f.arrayBuffer(), api({ action: 'insumosExtra' }).then(function (d) { if (d && d.ok) insExtra = d.items || []; }).catch(function () {})]).then(function (r) {
+      var wb = XLSX.read(r[1], { type: 'array' });
+      var hoja = wb.SheetNames.filter(function (n) { return normE(n) === 'INSUMOS'; })[0] || wb.SheetNames[0];
+      var aoa = XLSX.utils.sheet_to_json(wb.Sheets[hoja], { header: 1, defval: '', raw: false });
+      var h = -1, ci = {};
+      for (var i = 0; i < Math.min(aoa.length, 10) && h < 0; i++) {
+        var fila = aoa[i].map(normE);
+        var g = fila.findIndex(function (x) { return x.indexOf('CLASIFICACION') === 0; }), c = fila.indexOf('CLAVE'), n = fila.findIndex(function (x) { return x.indexOf('NOMBRE') === 0; });
+        if (g >= 0 && c >= 0 && n >= 0) { h = i; ci = { g: g, c: c, n: n }; }
+      }
+      if (h < 0) throw new Error('No encontré los encabezados CLASIFICACION, CLAVE y NOMBRE. Usa el layout descargado.');
+      var grupos = insGrupos(), existentes = {}, vistos = {};
+      insBase().concat(insExtra).forEach(function (x) { existentes[insClave(x.i)] = x.i; });
+      insbFilas = [];
+      aoa.slice(h + 1).forEach(function (row, k) {
+        var gTxt = String(row[ci.g] || '').trim(), clave = String(row[ci.c] || '').replace(/\s+/g, '').toUpperCase(), nom = String(row[ci.n] || '').replace(/\s+/g, ' ').trim().toUpperCase();
+        if (!gTxt && !clave && !nom) return;
+        var ng = normE(gTxt), grp = grupos.filter(function (x) { return normE(x) === ng; })[0];
+        if (nom.indexOf(clave + ' - ') === 0) nom = nom.slice(clave.length + 3).trim();
+        var err = '', omit = '';
+        if (!grp) err = gTxt ? 'Clasificación no reconocida' : 'Falta la clasificación';
+        else if (!/^[A-Z0-9][A-Z0-9.\-]{0,14}$/.test(clave)) err = clave ? 'Clave no válida' : 'Falta la clave';
+        else if (!nom) err = 'Falta el nombre';
+        else if (existentes[clave]) omit = 'Ya existe: ' + existentes[clave];
+        else if (vistos[clave]) omit = 'Repetida en el Excel';
+        if (!err && !omit) vistos[clave] = 1;
+        insbFilas.push({ fila: h + 2 + k, g: grp || gTxt, clave: clave, nombre: nom, err: err, omit: omit });
+      });
+      if (!insbFilas.length) throw new Error('El Excel no trae filas con insumos.');
+      insbPintar();
+    }).catch(function (x) { insErr((x && x.message) || 'No se pudo leer el Excel.'); $('insb-prev').hidden = true; })
+      .then(function () { $('insb-up-lbl').textContent = '⬆ Subir Excel'; });
+  });
+  function insbPintar() {
+    var listas = insbFilas.filter(function (x) { return !x.err && !x.omit && !x.hecho; }).length, mal = insbFilas.filter(function (x) { return x.err; }).length, om = insbFilas.filter(function (x) { return x.omit; }).length, hechos = insbFilas.filter(function (x) { return x.hecho; }).length;
+    $('insb-sum').textContent = insbFilas.length + ' filas leídas · ' + listas + ' listas para cargar' + (om ? ' · ' + om + ' ya existen (se omiten)' : '') + (mal ? ' · ' + mal + ' con error' : '') + (hechos ? ' · ' + hechos + ' cargadas' : '');
+    $('insb-list').innerHTML = insbFilas.map(function (x) {
+      var est = x.hecho ? '<span class="ok-t">✓ Cargado</span>' : x.err ? '<span class="bad-t">✕ ' + esc(x.err) + '</span>' : x.omit ? '<span class="hint" style="margin:0">↷ Se omite · ' + esc(x.omit) + '</span>' : '<span class="ok-t">Lista</span>';
+      return '<tr><td class="mono">' + x.fila + '</td><td class="wrap">' + esc(x.g || '—') + '</td><td class="wrap">' + esc((x.clave || '?') + ' - ' + (x.nombre || '?')) + '</td><td class="wrap">' + est + '</td></tr>';
+    }).join('');
+    $('insb-go').textContent = 'Cargar ' + listas + ' insumo' + (listas === 1 ? '' : 's'); $('insb-go').disabled = !listas;
+    $('insb-prev').hidden = false;
+  }
+  $('insb-cancel').onclick = function () { insbFilas = []; $('insb-prev').hidden = true; };
+  $('insb-go').onclick = function () {
+    var pend = insbFilas.filter(function (x) { return !x.err && !x.omit && !x.hecho; }); if (!pend.length) return;
+    var btn = this; btn.disabled = true; $('insb-cancel').disabled = true; var n = 0;
+    pend.reduce(function (p, x) {
+      return p.then(function () {
+        btn.textContent = 'Cargando ' + (++n) + ' de ' + pend.length + '…';
+        return post({ accion: 'insSave', clasificacion: x.g, clave: x.clave, nombre: x.nombre, usuario: USER || 'Panel' })
+          .then(function (d) { if (d && d.ok) x.hecho = true; else if (d && /Ya existe/.test(d.error || '')) x.omit = d.error; else x.err = (d && d.error) || 'No se pudo guardar'; })
+          .catch(function () { x.err = 'Sin conexión con el servidor'; });
+      });
+    }, Promise.resolve()).then(function () {
+      var hechos = pend.filter(function (x) { return x.hecho; }).length;
+      toast(hechos + ' insumos cargados. Ya aparecen en Órdenes, Comprobaciones y Requisiciones.');
+      $('insb-cancel').disabled = false; insbPintar(); return insLoad();
+    });
   };
   // ---------- menú de pestañas ----------
   var vista = 'ord';

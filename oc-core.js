@@ -86,7 +86,7 @@
   function retencionesSugeridas(regimen, rfc, servicio) {
     var code = regCode(regimen), pf = esPersonaFisica(rfc);
     var out = { isr: 0, iva: 0, motivo: 'Sin retenciones' };
-    var RET_IVA_23 = 0.106667; // 2/3 partes del IVA (10.6667 %)
+    var RET_IVA_23 = 0.16 * 2 / 3; // 2/3 partes del IVA (10.6667 %)
     if (servicio === 'Fletes') {
       out.iva = 0.04; out.motivo = 'Fletes: retención de IVA 4 %';
       if (code === '626' && pf) { out.isr = 0.0125; out.motivo += ' + ISR RESICO 1.25 %'; }
@@ -126,6 +126,8 @@
     var vals = Object.keys(set); return vals.length === 1 ? pct(set[vals[0]]) : 'por partida';
   }
 
+  // Ret. IVA de 2/3 partes: si capturan 10.67 % (o 10.6667 %) se usa la fracción exacta 2/3 × 16 %, igual que en la factura.
+  function rIva(p) { p = num(p); return Math.abs(p - 0.16 * 2 / 3) < 0.0006 ? 0.16 * 2 / 3 : p; }
   // Cálculo de la orden (mismo orden que el Excel: las retenciones contractuales reducen el subtotal).
   function calcular(oc) {
     var items = oc.items || [];
@@ -151,13 +153,13 @@
       items.forEach(function (it) {
         var t = String(it.tasaIva == null ? '0.16' : it.tasaIva), gravado = t !== 'EXENTO' && num(t) > 0;
         isrRaw += it.subtotal * factor * num(it.retIsrPct);
-        if (gravado) ivaRaw += it.subtotal * factor * num(it.retIvaPct);
-        it.retIsr = r2(it.subtotal * factor * num(it.retIsrPct)); it.retIva = gravado ? r2(it.subtotal * factor * num(it.retIvaPct)) : 0;
+        if (gravado) ivaRaw += it.subtotal * factor * rIva(it.retIvaPct);
+        it.retIsr = r2(it.subtotal * factor * num(it.retIsrPct)); it.retIva = gravado ? r2(it.subtotal * factor * rIva(it.retIvaPct)) : 0;
       });
       retIsr = r2(isrRaw); retIva = r2(ivaRaw);
     } else if (emite) {
       retIsr = r2(subtotal * num(oc.retIsrPct));
-      retIva = r2(baseIva * factor * num(oc.retIvaPct));
+      retIva = r2(baseIva * factor * rIva(oc.retIvaPct));
     }
     var total = r2(subtotal + iva - retIsr - retIva);
     var tc = num(oc.tipoCambio) || 1;
