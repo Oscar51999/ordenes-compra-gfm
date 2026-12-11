@@ -51,7 +51,8 @@
   function r2(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
   var fmtMXN = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
   function money(n, moneda) { var s = fmtMXN.format(r2(n || 0)); return moneda === 'DOLARES' ? s.replace('$', 'US$') : s; }
-  function pct(n) { var v = Math.round(num(n) * 10000) / 100; return (v % 1 ? v.toFixed(2).replace(/0$/, '') : String(v)) + ' %'; }
+  // % tal como se tecleó (hasta 10 decimales, sin ceros de más): 10.6666666667 → "10.6666666667 %", 10 → "10 %".
+  function pct(n) { var v = Math.round(num(n) * 1e12) / 1e10; return String(v) + ' %'; }
   function fmtDate(iso) { if (!iso) return ''; var p = String(iso).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; }
   function addDays(iso, n) { var p = String(iso).slice(0, 10).split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2] + (+n || 0)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function todayISO() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
