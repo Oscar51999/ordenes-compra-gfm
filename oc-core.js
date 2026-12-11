@@ -126,8 +126,9 @@
     var vals = Object.keys(set); return vals.length === 1 ? pct(set[vals[0]]) : 'por partida';
   }
 
-  // Ret. IVA de 2/3 partes: si capturan 10.67 % (o 10.6667 %) se usa la fracción exacta 2/3 × 16 %, igual que en la factura.
-  function rIva(p) { p = num(p); return Math.abs(p - 0.16 * 2 / 3) < 0.0006 ? 0.16 * 2 / 3 : p; }
+  // Ret. IVA de 2/3 partes: SOLO 10.67 % (o 10.667, 10.6667…) se toma como la fracción exacta 2/3 × 16 %, igual que en la factura.
+  // Cualquier otro valor (10.66, 10.68, 10.6…) se usa tal cual lo teclean.
+  function rIva(p) { p = num(p); return Math.abs(p - 0.16 * 2 / 3) < 0.00004 ? 0.16 * 2 / 3 : p; }
   // Cálculo de la orden (mismo orden que el Excel: las retenciones contractuales reducen el subtotal).
   function calcular(oc) {
     var items = oc.items || [];
