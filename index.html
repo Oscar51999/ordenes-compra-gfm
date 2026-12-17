@@ -316,7 +316,7 @@
   // CC agregados desde el panel de Compras y desde el panel de Comprobaciones (alta o layout)
   var COMP_API = 'https://script.google.com/macros/s/AKfycbxExFJ6u-Hiwju3MHSQTFSa8byRRdY3WudzzJ2gsDdbs3q0iQ8xb92-R-WIueEf6s0dZQ/exec';
   if (APPS_SCRIPT_URL) {
-    var getEx = function (u) { return fetch(u + '?action=ccExtra').then(function (r) { return r.json(); }).then(function (d) { return (d && d.ok && d.items) || {}; }).catch(function () { return {}; }); };
+    var CC_CAMB = {}; var ccAplicaCambios = function (M, C, flats) { var k = 0; Object.keys(C || {}).forEach(function (emp) { var l = M[emp], c = C[emp]; if (!l || !c) return; for (var i = l.length - 1; i >= 0; i--) { var cl = String(l[i]).split(' - ')[0].trim().toUpperCase(), x = c[cl]; if (!x) continue; k++; if (x.baja) l.splice(i, 1); else if (x.nombre) { l[i] = cl + ' - ' + x.nombre; (flats || []).forEach(function (f) { if (f.indexOf(l[i]) < 0) f.push(l[i]); }); } } }); return k; }; var getEx = function (u) { return fetch(u + '?action=ccExtra').then(function (r) { return r.json(); }).then(function (d) { if (d && d.ok && d.cambios) CC_CAMB = d.cambios; return (d && d.ok && d.items) || {}; }).catch(function () { return {}; }); };
     Promise.all([getEx(APPS_SCRIPT_URL), getEx(COMP_API)]).then(function (res) {
       var n = 0;
       res.forEach(function (ex) {
@@ -330,6 +330,7 @@
           l.sort(function (a, b) { return a.localeCompare(b, 'es', { numeric: true }); });
         });
       });
+      n += ccAplicaCambios(CAT.ccPorEmpresa, CC_CAMB, [CAT.cc]);
       if (n) fillCc();
     });
   }

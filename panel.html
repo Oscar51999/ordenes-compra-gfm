@@ -790,32 +790,55 @@
     $('p-clabe').previousElementSibling.textContent = edit ? 'CLABE interbancaria' : 'CLABE interbancaria *';
   }
   // ---------- centros de costo ----------
-  var ccExtra = {}, ccComp = {};
+  var ccExtra = {}, ccComp = {}, ccCamb = {};
   var COMP_API = 'https://script.google.com/macros/s/AKfycbxExFJ6u-Hiwju3MHSQTFSa8byRRdY3WudzzJ2gsDdbs3q0iQ8xb92-R-WIueEf6s0dZQ/exec';
   function ccClave(c) { return String(c).split(' - ')[0].trim().toUpperCase(); }
-  function ccTodos(emp) { return (O.CAT.ccPorEmpresa[emp] || []).concat(ccExtra[emp] || [], ccComp[emp] || []); }
+  function ccNombre(c) { var t = String(c), k = t.indexOf(' - '); return k >= 0 ? t.slice(k + 3).trim() : ''; }
+  function ccCambio(emp, c) { return (ccCamb[emp] || {})[ccClave(c)] || null; }
+  function ccTodos(emp, conBajas) { return (O.CAT.ccPorEmpresa[emp] || []).concat(ccExtra[emp] || [], ccComp[emp] || []).filter(function (c) { if (conBajas) return true; var x = ccCambio(emp, c); return !(x && x.baja); }); }
   function ccLoadComp() { return fetch(COMP_API + '?action=ccExtra').then(function (r) { return r.json(); }).then(function (d) { ccComp = (d && d.ok && d.items) || {}; }).catch(function () { ccComp = {}; }); }
   function ccSortF(a, b) { return a.localeCompare(b, 'es', { numeric: true }); }
   function ccErr(m) { $('cc-err').textContent = m || ''; $('cc-err').classList.toggle('show', !!m); }
   $('cc-f-emp').innerHTML = O.EMPRESAS.map(function (e) { return '<option>' + esc(e.nombre) + '</option>'; }).join('');
   function ccLoad() {
     $('cc-list').innerHTML = '<tr><td colspan="2">Cargando…</td></tr>';
-    return Promise.all([api({ action: 'ccExtra' }), ccLoadComp()]).then(function (r) { var d = r[0]; if (!d || !d.ok) throw 0; ccExtra = d.items || {}; ccRender(); })
+    return Promise.all([api({ action: 'ccExtra' }), ccLoadComp()]).then(function (r) { var d = r[0]; if (!d || !d.ok) throw 0; ccExtra = d.items || {}; ccCamb = d.cambios || {}; ccRender(); })
       .catch(function () { $('cc-list').innerHTML = '<tr><td colspan="2">No se pudieron cargar los centros de costo.</td></tr>'; });
+  }
+  function ccAccion(body, ok, b) {
+    if (b) b.disabled = true;
+    return post(body).then(function (d) { if (!d || !d.ok) throw new Error((d && d.error) || ''); toast(ok); return ccLoad(); })
+      .catch(function (e) { if (b) b.disabled = false; toast((e && e.message) || 'No se pudo conectar con el servidor.'); });
   }
   function ccRender() {
     var emp = $('cc-f-emp').value, base = O.CAT.ccPorEmpresa[emp] || [], ex = (ccExtra[emp] || []).filter(function (c) { return !base.some(function (b) { return ccClave(b) === ccClave(c); }); });
     var exc = (ccComp[emp] || []).filter(function (c) { return !base.concat(ex).some(function (b) { return ccClave(b) === ccClave(c); }); });
     var q = String($('cc-q').value || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     var rows = base.map(function (c) { return { cc: c, nuevo: false }; }).concat(ex.map(function (c) { return { cc: c, nuevo: true }; })).concat(exc.map(function (c) { return { cc: c, comp: true }; }))
-      .filter(function (x) { return !q || x.cc.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').indexOf(q) >= 0; })
-      .sort(function (a, b) { return ccSortF(a.cc, b.cc); });
-    $('cc-count').textContent = rows.length + ' CC' + (ex.length ? ' · ' + ex.length + ' agregados aquí' : '') + (exc.length ? ' · ' + exc.length + ' de Comprobaciones' : '');
-    $('cc-list').innerHTML = rows.length ? rows.map(function (x, i) { return '<tr><td class="wrap">' + esc(x.cc) + (x.nuevo ? ' <b style="color:var(--c2)">· Agregado</b>' : '') + (x.comp ? ' <b style="color:#8A4B00">· De Comprobaciones</b>' : '') + '</td><td style="text-align:right">' + (x.comp ? '<span class="hint" style="margin:0" title="Se quita desde el panel de Comprobaciones">Comprobaciones</span>' : '') + (x.comp ? '' : (x.nuevo ? '<button class="btn ghost sm cc-del" data-i="' + i + '" type="button">Quitar</button>' : '<span class="hint" style="margin:0">Catálogo</span>')) + '</td></tr>'; }).join('') : '<tr><td colspan="2">Sin resultados.</td></tr>';
+      .map(function (x) { var cb = ccCambio(emp, x.cc); x.orig = x.cc; if (cb && cb.baja) x.baja = true; else if (cb && cb.nombre) { x.cc = ccClave(x.cc) + ' - ' + cb.nombre; x.ed = true; } return x; })
+      .filter(function (x) { return !q || (x.cc + ' ' + x.orig).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').indexOf(q) >= 0; })
+      .sort(function (a, b) { return (a.baja ? 1 : 0) - (b.baja ? 1 : 0) || ccSortF(a.cc, b.cc); });
+    var nB = rows.filter(function (x) { return x.baja; }).length, nE = rows.filter(function (x) { return x.ed; }).length;
+    $('cc-count').textContent = (rows.length - nB) + ' CC activos' + (ex.length ? ' · ' + ex.length + ' agregados aquí' : '') + (exc.length ? ' · ' + exc.length + ' de Comprobaciones' : '') + (nE ? ' · ' + nE + ' editados' : '') + (nB ? ' · ' + nB + ' dados de baja' : '');
+    $('cc-list').innerHTML = rows.length ? rows.map(function (x, i) {
+      var tag = (x.nuevo ? ' <b style="color:var(--c2)">· Agregado</b>' : '') + (x.comp ? ' <b style="color:#8A4B00">· De Comprobaciones</b>' : '') + (x.ed ? ' <b style="color:#1A3D7C" title="Nombre original: ' + esc(x.orig) + '">· Editado</b>' : '') + (x.baja ? ' <b style="color:#B3261E">· Dado de baja</b>' : '');
+      var acts = x.baja ? '<button class="btn ghost sm cc-res" data-i="' + i + '" type="button">Restaurar</button>'
+        : '<button class="btn ghost sm cc-ed" data-i="' + i + '" type="button">Editar</button> <button class="btn ghost sm cc-del" data-i="' + i + '" type="button">Eliminar</button>' + (x.ed ? ' <button class="btn ghost sm cc-res" data-i="' + i + '" type="button" title="Regresar al nombre original">Original</button>' : '');
+      return '<tr' + (x.baja ? ' style="opacity:.55"' : '') + '><td class="wrap">' + esc(x.cc) + tag + '</td><td style="text-align:right;white-space:nowrap">' + acts + '</td></tr>';
+    }).join('') : '<tr><td colspan="2">Sin resultados.</td></tr>';
+    $('cc-list').querySelectorAll('.cc-ed').forEach(function (b) { b.onclick = function () {
+      var x = rows[+b.dataset.i], cl = ccClave(x.cc), n = window.prompt('Nuevo nombre para el CC ' + cl + ' de ' + emp + ' (la clave no cambia):', ccNombre(x.cc));
+      if (n == null) return; n = n.replace(/\s+/g, ' ').trim().toUpperCase(); if (!n || n === ccNombre(x.cc)) return;
+      ccAccion({ accion: 'ccEditar', empresa: emp, clave: cl, nombre: n, usuario: USER || 'Panel' }, 'CC actualizado: ' + cl + ' - ' + n + '. Ya aparece así en los formularios.', b);
+    }; });
     $('cc-list').querySelectorAll('.cc-del').forEach(function (b) { b.onclick = function () {
-      var x = rows[+b.dataset.i]; if (!window.confirm('¿Quitar el CC "' + x.cc + '" de ' + emp + '? Ya no aparecerá en el formulario.')) return; b.disabled = true;
-      post({ accion: 'ccDel', empresa: emp, cc: x.cc }).then(function (d) { if (!d || !d.ok) throw 0; toast('CC quitado: ' + x.cc); return ccLoad(); })
-        .catch(function () { b.disabled = false; toast('No se pudo quitar el CC.'); });
+      var x = rows[+b.dataset.i];
+      if (!window.confirm('¿Eliminar el CC "' + x.cc + '" de ' + emp + '?\n\nYa no aparecerá en los formularios de Órdenes de Compra, Comprobaciones y Requisiciones. Lo ya capturado no cambia.' + (x.nuevo ? '' : '\nPodrás restaurarlo desde esta lista.'))) return;
+      ccAccion({ accion: 'ccBaja', empresa: emp, clave: ccClave(x.cc), usuario: USER || 'Panel' }, 'CC eliminado: ' + x.cc, b);
+    }; });
+    $('cc-list').querySelectorAll('.cc-res').forEach(function (b) { b.onclick = function () {
+      var x = rows[+b.dataset.i];
+      ccAccion({ accion: 'ccRestaurar', empresa: emp, clave: ccClave(x.cc) }, 'CC restaurado: ' + x.orig, b);
     }; });
   }
   $('cc-f-emp').addEventListener('change', ccRender);
@@ -825,8 +848,17 @@
     if (!emp) return ccErr('Selecciona la empresa.');
     if (!/^[A-Z0-9][A-Z0-9.\-]{0,14}$/.test(clave)) return ccErr('La clave del CC solo lleva números o letras (ej. 148).');
     if (!nom) return ccErr('Escribe el nombre del centro de costos.');
-    var ya = ccTodos(emp).filter(function (c) { return ccClave(c) === clave; })[0];
-    if (ya) return ccErr('Esa empresa ya tiene el CC ' + clave + ': ' + ya + '.');
+    var ya = ccTodos(emp, true).filter(function (c) { return ccClave(c) === clave; })[0];
+    if (ya) {
+      var cb = ccCambio(emp, ya);
+      if (!(cb && cb.baja)) return ccErr('Esa empresa ya tiene el CC ' + clave + ': ' + (cb && cb.nombre ? clave + ' - ' + cb.nombre : ya) + '. Usa "Editar" en la lista de abajo para cambiarle el nombre.');
+      if (!window.confirm('El CC ' + clave + ' está dado de baja (' + ya + '). ¿Reactivarlo como ' + clave + ' - ' + nom + '?')) return;
+      ccErr(''); $('cc-save').disabled = true;
+      return post({ accion: 'ccEditar', empresa: emp, clave: clave, nombre: nom, usuario: USER || 'Panel' }).then(function (d) {
+        if (!d || !d.ok) return ccErr((d && d.error) || 'No se pudo guardar.');
+        $('cc-f-clave').value = ''; $('cc-f-nom').value = ''; toast('CC reactivado: ' + d.cc + '.'); return ccLoad();
+      }).catch(function () { ccErr('No se pudo conectar con el servidor.'); }).then(function () { $('cc-save').disabled = false; });
+    }
     ccErr(''); $('cc-save').disabled = true;
     post({ accion: 'ccSave', empresa: emp, clave: clave, nombre: nom }).then(function (d) {
       if (!d || !d.ok) return ccErr((d && d.error) || 'No se pudo guardar.');
@@ -865,7 +897,7 @@
   $('ccb-file').addEventListener('change', function () {
     var f = this.files[0]; this.value = ''; if (!f) return;
     ccErr(''); $('ccb-up-lbl').textContent = 'Leyendo…';
-    Promise.all([cargarXLSX(), f.arrayBuffer(), api({ action: 'ccExtra' }).then(function (d) { if (d && d.ok) ccExtra = d.items || {}; }).catch(function () {}), ccLoadComp()]).then(function (r) {
+    Promise.all([cargarXLSX(), f.arrayBuffer(), api({ action: 'ccExtra' }).then(function (d) { if (d && d.ok) { ccExtra = d.items || {}; ccCamb = d.cambios || {}; } }).catch(function () {}), ccLoadComp()]).then(function (r) {
       var wb = XLSX.read(r[1], { type: 'array' });
       var nombreHoja = wb.SheetNames.filter(function (n) { return normE(n) === 'CENTROS DE COSTO'; })[0] || wb.SheetNames[0];
       var aoa = XLSX.utils.sheet_to_json(wb.Sheets[nombreHoja], { header: 1, defval: '', raw: false });
